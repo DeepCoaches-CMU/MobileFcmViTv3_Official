@@ -120,7 +120,8 @@ def build_loss_fn(smoothing: float = 0.1,
                   num_classes: int = 3,
                   focal_gamma: float = 0.0,
                   cost_sensitive_beta: float = 0.0,
-                  device: str = 'cuda') -> nn.Module:
+                  device: str = 'cuda',
+                  class_weights=None) -> nn.Module:
     """
     Build the appropriate loss function based on training configuration.
 
@@ -137,7 +138,12 @@ def build_loss_fn(smoothing: float = 0.1,
             existing precedence.
         device:         device string
     """
-    weights = BUSI_CLASS_WEIGHTS.to(device) if (use_class_weights and num_classes == 3) else None
+    # class_weights (explicit, e.g. computed from the TRAINING partition — protocol
+    # v1) overrides the legacy hard-coded full-dataset BUSI_CLASS_WEIGHTS (C7).
+    if use_class_weights and class_weights is not None:
+        weights = torch.as_tensor(class_weights, dtype=torch.float32).to(device)
+    else:
+        weights = BUSI_CLASS_WEIGHTS.to(device) if (use_class_weights and num_classes == 3) else None
 
     if mixup_active:
         if weights is not None:

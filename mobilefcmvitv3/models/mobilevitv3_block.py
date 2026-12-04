@@ -195,12 +195,16 @@ class MobileViTv3Block(nn.Module):
                  n_transformer_blocks: int = 2, head_dim: int = 32,
                  patch_h: int = 2, patch_w: int = 2,
                  attn_dropout: float = 0.0, dropout: float = 0.0,
-                 ffn_dropout: float = 0.0, conv_ksize: int = 3):
+                 ffn_dropout: float = 0.0, conv_ksize: int = 3,
+                 num_heads: int = None, local_bias: bool = True):
         super().__init__()
 
-        assert transformer_dim % head_dim == 0, \
-            f"transformer_dim {transformer_dim} must be divisible by head_dim {head_dim}"
-        num_heads = transformer_dim // head_dim
+        # num_heads (official cvnets 'number_heads') takes precedence over head_dim
+        if num_heads is None:
+            assert transformer_dim % head_dim == 0, \
+                f"transformer_dim {transformer_dim} must be divisible by head_dim {head_dim}"
+            num_heads = transformer_dim // head_dim
+        assert transformer_dim % num_heads == 0
 
         # local_rep: named conv_3x3 (DW) and conv_1x1 (PW, no norm/act)
         self.local_rep = nn.Sequential()
@@ -212,7 +216,7 @@ class MobileViTv3Block(nn.Module):
         self.local_rep.add_module('conv_1x1', ConvLayer(
             in_channels, transformer_dim,
             kernel_size=1, padding=0,
-            use_norm=False, use_act=False
+            use_norm=False, use_act=False, bias=local_bias
         ))
 
         # global_rep: N TransformerEncoder blocks + final LayerNorm
@@ -300,6 +304,33 @@ MOBILEVITV3_S_CONFIG = {
     'exp_factor': 4,   # 160 * 4 = 640
 }
 
+# LEGACY (above): the config every run up to 2026-12 used. It mixes MobileViT-v1-S
+# widths (96/128/160, exp 640) with v3 blocks, so NO official MobileViTv3
+# checkpoint fits it: ~30% of backbone tensors stay randomly initialised when
+# loading VOC/ImageNet weights (audit/P0.3/ADDENDUM_backbone.md).
+#
+# OFFICIAL (below): cvnets mobilevit.py mode='small_v3' with number_heads=4,
+# local conv_1x1 without bias, BatchNorm eps 1e-5 — loads the official
+# MobileViTv3-S checkpoints strictly (backbone).
+MOBILEVITV3_S_OFFICIAL_CONFIG = {
+    'layer_1': {'out': 32,  'blocks': 1, 'stride': 1, 'expand': 4},
+    'layer_2': {'out': 64,  'blocks': 3, 'stride': 2, 'expand': 4},
+    'layer_3': {'out': 128, 'blocks': 1, 'stride': 2, 'expand': 4,
+                'tr_dim': 144, 'ffn_dim': 288, 'tr_blocks': 2, 'num_heads': 4,
+                'patch_h': 2, 'patch_w': 2},
+    'layer_4': {'out': 256, 'blocks': 1, 'stride': 2, 'expand': 4,
+                'tr_dim': 192, 'ffn_dim': 384, 'tr_blocks': 4, 'num_heads': 4,
+                'patch_h': 2, 'patch_w': 2},
+    'layer_5': {'out': 320, 'blocks': 1, 'stride': 2, 'expand': 4,
+                'tr_dim': 240, 'ffn_dim': 480, 'tr_blocks': 3, 'num_heads': 4,
+                'patch_h': 2, 'patch_w': 2},
+    'exp_factor': 4,   # min(320 * 4, 960) = 960
+    'local_bias': False,
+    'bn_eps': 1e-5,
+}
+
+BACKBONE_CONFIGS = {'legacy': MOBILEVITV3_S_CONFIG, 'official': MOBILEVITV3_S_OFFICIAL_CONFIG}
+
 
 def _make_mv2_stage(in_ch: int, cfg: dict) -> nn.Sequential:
     layers, out_ch = [], cfg['out']
@@ -312,7 +343,7 @@ def _make_mv2_stage(in_ch: int, cfg: dict) -> nn.Sequential:
 
 
 def _make_mit_stage(in_ch: int, cfg: dict,
-                    dropout, attn_dropout, ffn_dropout) -> nn.Sequential:
+                    dropout, attn_dropout, ffn_dropout, local_bias=True) -> nn.Sequential:
     out_ch = cfg['out']
     return nn.Sequential(
         InvertedResidual(in_ch, out_ch, stride=cfg['stride'],
@@ -322,7 +353,9 @@ def _make_mit_stage(in_ch: int, cfg: dict,
             transformer_dim=cfg['tr_dim'],
             ffn_dim=cfg['ffn_dim'],
             n_transformer_blocks=cfg['tr_blocks'],
-            head_dim=cfg['head_dim'],
+            head_dim=cfg.get('head_dim', 32),
+            num_heads=cfg.get('num_heads'),
+            local_bias=local_bias,
             patch_h=cfg['patch_h'],
             patch_w=cfg['patch_w'],
             attn_dropout=attn_dropout,
@@ -343,14 +376,23 @@ def build_mobilevitv3_s_backbone(in_chans=3, dropout=0.1, attn_dropout=0.0,
     Returns: (backbone: nn.ModuleDict, exp_ch: int)
     """
     cfg = cfg or MOBILEVITV3_S_CONFIG
+    lb = cfg.get('local_bias', True)
     backbone = nn.ModuleDict({
         'conv_1':   ConvLayer(in_chans, 16, kernel_size=3, stride=2, padding=1),
         'layer_1':  _make_mv2_stage(16, cfg['layer_1']),
-        'layer_2':  _make_mv2_stage(32, cfg['layer_2']),
-        'layer_3':  _make_mit_stage(64,  cfg['layer_3'], dropout, attn_dropout, ffn_dropout),
-        'layer_4':  _make_mit_stage(96,  cfg['layer_4'], dropout, attn_dropout, ffn_dropout),
-        'layer_5':  _make_mit_stage(128, cfg['layer_5'], dropout, attn_dropout, ffn_dropout),
+        'layer_2':  _make_mv2_stage(cfg['layer_1']['out'], cfg['layer_2']),
+        'layer_3':  _make_mit_stage(cfg['layer_2']['out'], cfg['layer_3'], dropout, attn_dropout, ffn_dropout, lb),
+        'layer_4':  _make_mit_stage(cfg['layer_3']['out'], cfg['layer_4'], dropout, attn_dropout, ffn_dropout, lb),
+        'layer_5':  _make_mit_stage(cfg['layer_4']['out'], cfg['layer_5'], dropout, attn_dropout, ffn_dropout, lb),
     })
-    exp_ch = min(cfg['exp_factor'] * 160, 960)   # 640
-    backbone['conv_1x1_exp'] = ConvLayer(160, exp_ch, kernel_size=1, padding=0)
+    last = cfg['layer_5']['out']
+    exp_ch = min(cfg['exp_factor'] * last, 960)
+    backbone['conv_1x1_exp'] = ConvLayer(last, exp_ch, kernel_size=1, padding=0)
+    set_bn_eps(backbone, cfg.get('bn_eps', 1e-4))
     return backbone, exp_ch
+
+
+def set_bn_eps(module: nn.Module, eps: float):
+    for m in module.modules():
+        if isinstance(m, nn.BatchNorm2d):
+            m.eps = eps

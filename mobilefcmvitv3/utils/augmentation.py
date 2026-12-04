@@ -91,3 +91,17 @@ def build_tta_transforms(img_size: int = 224,
         _make([],            bl),       # 6: bottom-left
         _make([],            br),       # 7: bottom-right
     ]
+
+
+# Input normalisation matched to the pretraining source (protocol v1):
+#   'imagenet' — timm/torchvision models (legacy default of this repo)
+#   'none'     — cvnets MobileViTv3 checkpoints, trained on raw [0, 1] RGB
+NORMALIZATION = {
+    'imagenet': ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
+    'none': ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
+}
+
+
+def norm_stats(cfg: dict):
+    return NORMALIZATION[cfg.get('input_norm', 'imagenet')]
+

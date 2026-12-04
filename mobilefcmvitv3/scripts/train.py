@@ -13,7 +13,11 @@ Usage:
 
 import numpy as np
 import argparse
+import hashlib
 import os
+import random
+import socket
+import subprocess
 import sys
 import time
 import yaml
@@ -39,7 +43,7 @@ from timm.scheduler import CosineLRScheduler
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from mobilefcmvitv3.models import MobileFCMViTv3, FCMOnlyNet, MobileViTv3OnlyNet
 from mobilefcmvitv3.utils.dataset import BUSIDataset
-from mobilefcmvitv3.utils.augmentation import build_train_transform, build_val_transform
+from mobilefcmvitv3.utils.augmentation import build_train_transform, build_val_transform, norm_stats
 from mobilefcmvitv3.utils.class_imbalance import build_loss_fn
 from mobilefcmvitv3.utils.metrics import (
     compute_extended_metrics, flatten_for_wandb, save_metrics_json, compute_efficiency
@@ -61,7 +65,9 @@ except ImportError:
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument('-c', '--config', default='', type=str)
-    p.add_argument('--data_dir', type=str, default='datasets/BUSI_split')
+    p.add_argument('--data_dir', type=str, default=None,
+                   help="split root with train/ and validation/; falls back to cfg['data_dir'], "
+                        "then datasets/BUSI_split")
     p.add_argument('--experiment', type=str, default='')
     p.add_argument('--seed', type=int, default=None)
     p.add_argument('--resume', action='store_true', default=False,
@@ -123,6 +129,13 @@ def build_model(cfg):
     fusion model for backward compatibility with configs that omit 'model'.
     """
     name = cfg.get('model', 'mobilefcmvitv3_s')
+    if name.startswith('timm:'):
+        # Light-CNN baselines (P2.1), e.g. 'timm:mobilenetv3_large_100'.
+        # ImageNet weights come from timm/HF when cfg['timm_pretrained'] is true.
+        from mobilefcmvitv3.models.timm_baseline import TimmClassifier
+        return TimmClassifier(name.split(':', 1)[1], num_classes=cfg.get('num_classes', 3),
+                              pretrained=cfg.get('timm_pretrained', False),
+                              dropout=cfg.get('dropout', 0.1))
     if name == 'fcm_only':
         return FCMOnlyNet(
             num_classes=cfg.get('num_classes', 3),
@@ -148,7 +161,76 @@ def build_model(cfg):
         dropout=cfg.get('dropout', 0.1),
         attn_dropout=cfg.get('attn_dropout', 0.0),
         ffn_dropout=cfg.get('ffn_dropout', 0.0),
+        cfg=cfg.get('backbone', None),          # None/'legacy' (default) | 'official'
+        use_fcm=cfg.get('use_fcm', True),       # False = matched no-FCM control
     )
+
+
+def _selection_key(metrics, ext, rule):
+    """Larger is better. 'top1' = legacy rule; 'macro_f1' = protocol v1
+    (macro-F1 on validation, ties broken by lower validation loss)."""
+    if rule == 'top1':
+        return (metrics['top1'],)
+    if rule == 'macro_f1':
+        return (round(ext['f1_macro'], 6), -metrics['loss'])
+    raise ValueError(f'unknown selection_metric {rule!r}')
+
+
+def _atomic_save(obj, path):
+    """Write to a temp file then rename, so a pre-empted job never leaves a
+    truncated checkpoint behind (protocol v1 runs on a pre-emptible partition)."""
+    tmp = str(path) + '.tmp'
+    torch.save(obj, tmp)
+    os.replace(tmp, str(path))
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _write_run_info(res_dir, cfg, args, seed, data_dir, n_train, n_val, class_counts, weights):
+    """Provenance record for the run register (P0.1 rules): code version incl.
+    uncommitted diff, split manifest hash, environment, data counts."""
+    def sh(cmd):
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip()
+        except Exception as e:  # noqa: BLE001
+            return f'ERR {e}'
+    diff = sh(['git', 'diff', 'HEAD'])
+    # A resumed (e.g. pre-empted) run keeps its original record; each restart
+    # is recorded alongside as run_info_restart<N>.json.
+    n = 0
+    name = 'run_info.json'
+    while (res_dir / name).exists():
+        n += 1
+        name = f'run_info_restart{n}.json'
+    (res_dir / ('git_diff.patch' if n == 0 else f'git_diff_restart{n}.patch')).write_text(diff + '\n')
+    manifest = cfg.get('split_manifest')
+    info = {
+        'started': datetime.now().isoformat(timespec='seconds'),
+        'host': socket.gethostname(),
+        'gpu': torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+        'slurm_job_id': os.environ.get('SLURM_JOB_ID'),
+        'git_commit': sh(['git', 'rev-parse', 'HEAD']),
+        'git_dirty': bool(diff),
+        'git_diff_sha256': hashlib.sha256(diff.encode()).hexdigest(),
+        'config_file': args.config, 'resolved_config': cfg, 'seed': seed,
+        'data_dir': data_dir,
+        'split_manifest': manifest,
+        'split_manifest_sha256': _sha256(manifest) if manifest and os.path.exists(manifest) else None,
+        'n_train': n_train, 'n_val': n_val, 'train_class_counts': class_counts,
+        'class_weights_used': weights,
+        'torch': torch.__version__, 'cuda': torch.version.cuda, 'python': sys.version.split()[0],
+    }
+    with open(res_dir / name, 'w') as f:
+        json.dump(info, f, indent=2, default=str)
+    expected = cfg.get('split_manifest_sha256')
+    if expected and info['split_manifest_sha256'] != expected:
+        raise SystemExit(f"split manifest hash {info['split_manifest_sha256']} != locked {expected}")
 
 
 # ── Training / validation loops ───────────────────────────────────────────────
@@ -236,8 +318,13 @@ def validate(model, loader, loss_fn, amp_autocast, log_suffix=''):
 def main():
     args, cfg = parse_args()
     seed = cfg.get('seed', 42) if args.seed is None else args.seed
+    cfg['seed'] = seed
+    random.seed(seed)
     torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
     np.random.seed(seed)
+    torch.backends.cudnn.benchmark = False
+    data_dir = args.data_dir or cfg.get('data_dir', 'datasets/BUSI_split')
 
     # Dirs
     exp_name = args.experiment or cfg.get('experiment',
@@ -310,8 +397,9 @@ def main():
         hflip=cfg.get('hflip', 0.5),
         vflip=cfg.get('vflip', 0.0),
         color_jitter=cfg.get('color_jitter', 0.2),
+        mean=norm_stats(cfg)[0], std=norm_stats(cfg)[1],
     )
-    val_tf = build_val_transform(img_size=img_size)
+    val_tf = build_val_transform(img_size=img_size, mean=norm_stats(cfg)[0], std=norm_stats(cfg)[1])
 
 
     # Support multiple dataset roots if data_dirs is specified in config
@@ -333,8 +421,8 @@ def main():
         dataset_train = ConcatDataset(train_datasets)
         dataset_val = ConcatDataset(val_datasets)
     else:
-        train_dir = os.path.join(args.data_dir, 'train')
-        val_dir   = os.path.join(args.data_dir, 'validation')
+        train_dir = os.path.join(data_dir, 'train')
+        val_dir   = os.path.join(data_dir, 'validation')
         dataset_train = BUSIDataset(train_dir, transform=train_tf)
         dataset_val   = BUSIDataset(val_dir,   transform=val_tf)
 
@@ -352,8 +440,11 @@ def main():
         )
         train_shuffle = False  # sampler and shuffle are mutually exclusive in DataLoader
         _logger.info(f"Using WeightedRandomSampler — class counts: {class_counts.tolist()}")
+    g = torch.Generator()
+    g.manual_seed(seed)
     loader_train = DataLoader(dataset_train, batch_size=bs, shuffle=train_shuffle,
-                              sampler=train_sampler,
+                              sampler=train_sampler, generator=g,
+                              worker_init_fn=lambda w: np.random.seed(seed * 1000 + w),
                               num_workers=cfg.get('workers', 8),
                               pin_memory=cfg.get('pin_mem', True), drop_last=True)
     loader_val   = DataLoader(dataset_val,
@@ -362,6 +453,17 @@ def main():
                               pin_memory=cfg.get('pin_mem', True))
 
     _logger.info(f"Train: {len(dataset_train)} | Val: {len(dataset_val)}")
+
+    # Class weights: 'train' = inverse frequency of the TRAINING partition
+    # (protocol v1, w_c = N / (C * n_c)); 'hardcoded' = legacy full-dataset weights.
+    train_counts = np.bincount(_dataset_labels(dataset_train), minlength=cfg.get('num_classes', 3))
+    class_weights = None
+    if cfg.get('class_weights_source', 'hardcoded') == 'train':
+        class_weights = (train_counts.sum() / (len(train_counts) * train_counts)).tolist()
+        _logger.info(f"Class weights from training partition {train_counts.tolist()}: "
+                     f"{[round(w, 4) for w in class_weights]}")
+    _write_run_info(res_dir, cfg, args, seed, data_dir, len(dataset_train), len(dataset_val),
+                    train_counts.tolist(), class_weights if cfg.get('use_class_weights', True) else None)
 
     # Mixup
     mixup_active = cfg.get('mixup', 0) > 0 or cfg.get('cutmix', 0) > 0
@@ -385,6 +487,7 @@ def main():
         num_classes=cfg.get('num_classes', 3),
         focal_gamma=cfg.get('focal_gamma', 0.0),
         cost_sensitive_beta=cfg.get('cost_sensitive_beta', 0.0),
+        class_weights=class_weights,
     )
     val_loss_fn = nn.CrossEntropyLoss().cuda()
 
@@ -419,6 +522,8 @@ def main():
         _logger.info("Using native AMP.")
 
     # Training loop
+    selection_rule = cfg.get('selection_metric', 'top1')
+    best_key = None
     best_top1 = float('-inf')
     best_epoch = 0
     epochs_no_improve = 0
@@ -435,6 +540,7 @@ def main():
             model_ema.module.load_state_dict(resume_ckpt['ema_state_dict'])
         start_epoch = resume_ckpt['epoch'] + 1
         best_top1 = resume_ckpt.get('best_top1', float('-inf'))
+        best_key = tuple(resume_ckpt['best_key']) if resume_ckpt.get('best_key') is not None else None
         best_epoch = resume_ckpt.get('best_epoch', 0)
         epochs_no_improve = resume_ckpt.get('epochs_no_improve', 0)
         _logger.info(f"  Resumed at epoch {start_epoch} | best_top1={best_top1:.2f}% (epoch {best_epoch})")
@@ -447,13 +553,21 @@ def main():
             scaler, mixup_fn, epoch, cfg, amp_autocast)
 
         eval_metrics = validate(model, loader_val, val_loss_fn, amp_autocast)
+        eval_ext = compute_extended_metrics(eval_metrics['_targets'], eval_metrics['_preds'],
+                                            eval_metrics['_probs'], n_boot=0)
+        selected = 'raw'
 
         if model_ema is not None:
             model_ema.update(model)
             ema_metrics = validate(model_ema.module, loader_val,
                                    val_loss_fn, amp_autocast, log_suffix=' (EMA)')
-            if ema_metrics['top1'] > eval_metrics['top1']:
-                eval_metrics = ema_metrics
+            ema_ext = compute_extended_metrics(ema_metrics['_targets'], ema_metrics['_preds'],
+                                               ema_metrics['_probs'], n_boot=0)
+            # Same rule decides raw-vs-EMA and best epoch; the winner is recorded
+            # in the checkpoint ('selected_weights') so evaluation loads it (P1.2).
+            if _selection_key(ema_metrics, ema_ext, selection_rule) > \
+                    _selection_key(eval_metrics, eval_ext, selection_rule):
+                eval_metrics, eval_ext, selected = ema_metrics, ema_ext, 'ema'
 
         top1 = eval_metrics['top1']
         preds, targets, probs = (eval_metrics.pop('_preds'),
@@ -461,6 +575,7 @@ def main():
                                  eval_metrics.pop('_probs'))
 
         ext = compute_extended_metrics(targets, preds, probs, n_boot=200)
+        key = _selection_key(eval_metrics, eval_ext, selection_rule)
 
         # Mirror mambavision: surface macro metrics into eval_metrics so
         # the checkpoint saver and summary CSV see them.
@@ -538,7 +653,8 @@ def main():
         })
 
         # Checkpoint
-        if top1 > best_top1:
+        if best_key is None or key > best_key:
+            best_key = key
             best_top1 = top1
             best_epoch = epoch
             epochs_no_improve = 0
@@ -547,8 +663,13 @@ def main():
                 'state_dict': model.state_dict(),
                 'ema_state_dict': model_ema.module.state_dict() if model_ema else None,
                 'optimizer': optimizer.state_dict(),
+                'selected_weights': selected,
+                'selection_metric': selection_rule,
+                'selection_key': list(key),
+                'val_macro_f1': ext['f1_macro'], 'val_loss': eval_metrics['loss'],
+                'cfg': cfg,
             }
-            torch.save(ckpt, str(ckpt_dir / 'model_best.pth.tar'))
+            _atomic_save(ckpt, ckpt_dir / 'model_best.pth.tar')
             save_metrics_json(record, str(res_dir / 'best_metrics.json'))
             # Save best confusion matrix image
             if cm is not None:
@@ -568,15 +689,16 @@ def main():
 
         # Save latest — includes everything --resume needs to continue exactly
         # where this epoch left off (EMA state and best-so-far tracking).
-        torch.save({
+        _atomic_save({
             'epoch': epoch,
             'state_dict': model.state_dict(),
             'ema_state_dict': model_ema.module.state_dict() if model_ema else None,
             'optimizer': optimizer.state_dict(),
             'best_top1': best_top1,
+            'best_key': list(best_key) if best_key is not None else None,
             'best_epoch': best_epoch,
             'epochs_no_improve': epochs_no_improve,
-        }, str(ckpt_dir / 'last.pth.tar'))
+        }, ckpt_dir / 'last.pth.tar')
 
         if patience > 0 and epochs_no_improve >= patience:
             _logger.info(f"Early stopping: no improvement for {patience} epochs.")
@@ -594,7 +716,8 @@ def main():
         writer.writerows(summary_rows)
 
     with open(str(ckpt_dir / 'best.txt'), 'w') as f:
-        f.write(f"best_top1={best_top1:.4f} at epoch={best_epoch}\n")
+        f.write(f"best_top1={best_top1:.4f} at epoch={best_epoch} "
+                f"selection={selection_rule} key={list(best_key) if best_key else None}\n")
 
     _logger.info(f"*** Best top1: {best_top1:.2f}% (epoch {best_epoch})")
 

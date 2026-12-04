@@ -1,0 +1,257 @@
+{
+  "arm_a": [
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E2_nofcm_seed11_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E2_nofcm_seed22_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E2_nofcm_seed33_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E2_nofcm_seed44_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E2_nofcm_seed55_splitV3/predictions/external.csv"
+  ],
+  "arm_b": [
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E1_mnv3_seed11_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E1_mnv3_seed22_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E1_mnv3_seed33_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E1_mnv3_seed44_splitV3/predictions/external.csv",
+    "/home/jgibson2/projects/ultrascannet_reproduced/runs/E1_mnv3_seed55_splitV3/predictions/external.csv"
+  ],
+  "n_seeds": 5,
+  "n_images": 683,
+  "n_patient_groups": 38,
+  "arm_a_summary": {
+    "accuracy": {
+      "mean": 0.5095168374816984,
+      "sd": 0.12415346409657384,
+      "per_seed": [
+        0.3411420204978038,
+        0.5739385065885798,
+        0.6207906295754027,
+        0.5973645680819912,
+        0.4143484626647145
+      ]
+    },
+    "balanced_accuracy": {
+      "mean": 0.5168719538401045,
+      "sd": 0.05354731141871443,
+      "per_seed": [
+        0.4691965605635262,
+        0.5259350701207338,
+        0.5936365548331642,
+        0.533105642882616,
+        0.46248594080048283
+      ]
+    },
+    "macro_f1": {
+      "mean": 0.4538663095829678,
+      "sd": 0.08424903903163887,
+      "per_seed": [
+        0.35034300979357647,
+        0.4913271350168184,
+        0.5553155972159759,
+        0.48790850012517323,
+        0.38443730576329466
+      ]
+    },
+    "malignant_sensitivity": {
+      "mean": 0.36666666666666664,
+      "sd": 0.19594657876164887,
+      "per_seed": [
+        0.6222222222222222,
+        0.24444444444444444,
+        0.5,
+        0.13333333333333333,
+        0.3333333333333333
+      ]
+    },
+    "macro_roc_auc": {
+      "mean": 0.7680049322601846,
+      "sd": 0.030350272800248598,
+      "per_seed": [
+        0.7499741064511625,
+        0.7529179949390284,
+        0.8031492484519468,
+        0.7977703290265636,
+        0.7362129824322216
+      ]
+    }
+  },
+  "arm_b_summary": {
+    "accuracy": {
+      "mean": 0.40644216691068813,
+      "sd": 0.1674127457291912,
+      "per_seed": [
+        0.2562225475841874,
+        0.6076134699853587,
+        0.49194729136163984,
+        0.465592972181552,
+        0.2108345534407028
+      ]
+    },
+    "balanced_accuracy": {
+      "mean": 0.39446611618613925,
+      "sd": 0.035483588643908034,
+      "per_seed": [
+        0.4014709961381017,
+        0.3514129305010714,
+        0.42824184566428003,
+        0.4271485047717456,
+        0.3640563038554973
+      ]
+    },
+    "macro_f1": {
+      "mean": 0.32224573969419334,
+      "sd": 0.08573194134256296,
+      "per_seed": [
+        0.2661136244787908,
+        0.3031326738131872,
+        0.4117760992191927,
+        0.40935287456832103,
+        0.220853426391475
+      ]
+    },
+    "malignant_sensitivity": {
+      "mean": 0.47333333333333333,
+      "sd": 0.3228537871873808,
+      "per_seed": [
+        0.8222222222222222,
+        0.05555555555555555,
+        0.36666666666666664,
+        0.34444444444444444,
+        0.7777777777777778
+      ]
+    },
+    "macro_roc_auc": {
+      "mean": 0.59842907332483,
+      "sd": 0.029410039340197792,
+      "per_seed": [
+        0.6204383062592795,
+        0.5736555374362643,
+        0.5997263473482003,
+        0.6335057693139746,
+        0.564819406266431
+      ]
+    }
+  },
+  "arm_a_ci95_two_level": {
+    "accuracy": [
+      0.3996899051825707,
+      0.6114600594380405
+    ],
+    "balanced_accuracy": [
+      0.4558177451641534,
+      0.5821697826803057
+    ],
+    "macro_f1": [
+      0.36931879198748796,
+      0.5328492205042473
+    ],
+    "malignant_sensitivity": [
+      0.1899957627118644,
+      0.5495075757575758
+    ],
+    "macro_roc_auc": [
+      0.7120799476726432,
+      0.8196980484349747
+    ]
+  },
+  "arm_b_ci95_two_level": {
+    "accuracy": [
+      0.2743907967032967,
+      0.5360426738259064
+    ],
+    "balanced_accuracy": [
+      0.35371427063085886,
+      0.43739599274582747
+    ],
+    "macro_f1": [
+      0.2486649490555124,
+      0.39395016406714456
+    ],
+    "malignant_sensitivity": [
+      0.22697217441193349,
+      0.7212188552188553
+    ],
+    "macro_roc_auc": [
+      0.5527750664683322,
+      0.6418239648289966
+    ]
+  },
+  "paired_difference_a_minus_b": {
+    "accuracy": {
+      "mean": 0.10307467057101025,
+      "per_seed": [
+        0.0849194729136164,
+        -0.03367496339677889,
+        0.12884333821376281,
+        0.13177159590043924,
+        0.2035139092240117
+      ],
+      "ci95_two_level_bootstrap": [
+        -0.0010230796896372443,
+        0.1958751823929959
+      ]
+    },
+    "balanced_accuracy": {
+      "mean": 0.1224058376539654,
+      "per_seed": [
+        0.06772556442542449,
+        0.1745221396196624,
+        0.1653947091688842,
+        0.10595713811087037,
+        0.09842963694498552
+      ],
+      "ci95_two_level_bootstrap": [
+        0.060869379853163874,
+        0.18661226400110212
+      ]
+    },
+    "macro_f1": {
+      "mean": 0.13162056988877438,
+      "per_seed": [
+        0.08422938531478569,
+        0.1881944612036312,
+        0.14353949799678317,
+        0.0785556255568522,
+        0.16358387937181965
+      ],
+      "ci95_two_level_bootstrap": [
+        0.06277726347971718,
+        0.20074407941324018
+      ]
+    },
+    "malignant_sensitivity": {
+      "mean": -0.10666666666666666,
+      "per_seed": [
+        -0.19999999999999996,
+        0.18888888888888888,
+        0.13333333333333336,
+        -0.2111111111111111,
+        -0.4444444444444445
+      ],
+      "ci95_two_level_bootstrap": [
+        -0.33941424554826616,
+        0.11928440366972451
+      ]
+    },
+    "macro_roc_auc": {
+      "mean": 0.16957585893535462,
+      "per_seed": [
+        0.12953580019188293,
+        0.17926245750276415,
+        0.2034229011037465,
+        0.16426455971258902,
+        0.17139357616579054
+      ],
+      "ci95_two_level_bootstrap": [
+        0.11512001377293683,
+        0.22704906944674597
+      ]
+    }
+  },
+  "bootstrap": {
+    "reps": 2000,
+    "seed": 20261202,
+    "levels": [
+      "patient_id group",
+      "seed"
+    ]
+  }
+}

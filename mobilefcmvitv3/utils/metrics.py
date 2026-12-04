@@ -32,6 +32,8 @@ CLASS_NAMES = ['benign', 'malignant', 'normal']
 # ── Bootstrap CI ──────────────────────────────────────────────────────────────
 
 def bootstrap_ci(metric_fn, N, n_boot=1000, alpha=0.05, seed=42):
+    if n_boot <= 0:
+        return float('nan'), float('nan'), float('nan')
     rng = np.random.default_rng(seed)
     idx = np.arange(N)
     scores = [metric_fn(rng.choice(idx, size=N, replace=True)) for _ in range(n_boot)]

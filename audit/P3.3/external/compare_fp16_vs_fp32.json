@@ -1,0 +1,40 @@
+{
+  "a": "audit/P3.3/external/fp16.csv",
+  "b": "audit/P3.3/external/fp32.csv",
+  "n_images": 683,
+  "n_patient_groups": 38,
+  "difference_a_minus_b": {
+    "accuracy": 0.0014641288433382416,
+    "balanced_accuracy": 0.0007955449482895949,
+    "macro_f1": 0.0009694929615366998,
+    "malignant_sensitivity": 0.0,
+    "macro_roc_auc": 0.00038272642094228093
+  },
+  "ci95_group_bootstrap": {
+    "accuracy": [
+      0.0,
+      0.004878048780487809
+    ],
+    "balanced_accuracy": [
+      0.0,
+      0.002695417789757405
+    ],
+    "macro_f1": [
+      0.0,
+      0.0032701100713095088
+    ],
+    "malignant_sensitivity": [
+      0.0,
+      0.0
+    ],
+    "macro_roc_auc": [
+      -0.00015351000984775985,
+      0.0009833684614196335
+    ]
+  },
+  "mcnemar_exact": {
+    "a_right_b_wrong": 1,
+    "a_wrong_b_right": 0,
+    "p": 1.0
+  }
+}

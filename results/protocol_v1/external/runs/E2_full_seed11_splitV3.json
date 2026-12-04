@@ -1,0 +1,95 @@
+{
+  "file": "/home/jgibson2/projects/ultrascannet_reproduced/runs/E2_full_seed11_splitV3/predictions/external.csv",
+  "n_images": 683,
+  "n_patient_groups": 38,
+  "images_without_patient_id": 0,
+  "classes": [
+    "benign",
+    "malignant",
+    "normal"
+  ],
+  "class_support": {
+    "benign": 174,
+    "malignant": 90,
+    "normal": 419
+  },
+  "confusion_matrix_rows_true_cols_pred": [
+    [
+      154,
+      4,
+      16
+    ],
+    [
+      80,
+      4,
+      6
+    ],
+    [
+      235,
+      3,
+      181
+    ]
+  ],
+  "accuracy": 0.49633967789165445,
+  "balanced_accuracy": 0.4538276075433511,
+  "macro_precision": 0.5278733961183781,
+  "macro_recall": 0.4538276075433511,
+  "macro_f1": 0.38006871851792395,
+  "malignant_sensitivity": 0.044444444444444446,
+  "malignant_specificity": 0.9881956155143339,
+  "macro_roc_auc": 0.7476096706860759,
+  "log_loss": 0.9995943906328649,
+  "per_class": {
+    "benign": {
+      "precision": 0.3283582089552239,
+      "recall_sensitivity": 0.8850574712643678,
+      "specificity": 0.381139489194499,
+      "f1": 0.47900466562986,
+      "roc_auc": 0.784804552537091,
+      "support": 174
+    },
+    "malignant": {
+      "precision": 0.36363636363636365,
+      "recall_sensitivity": 0.044444444444444446,
+      "specificity": 0.9881956155143339,
+      "f1": 0.07920792079207921,
+      "roc_auc": 0.6305040284804196,
+      "support": 90
+    },
+    "normal": {
+      "precision": 0.8916256157635468,
+      "recall_sensitivity": 0.431980906921241,
+      "specificity": 0.9166666666666666,
+      "f1": 0.5819935691318328,
+      "roc_auc": 0.8275204310407174,
+      "support": 419
+    }
+  },
+  "ci95_group_bootstrap": {
+    "accuracy": [
+      0.421395881006865,
+      0.5698931823985021
+    ],
+    "balanced_accuracy": [
+      0.4171593078930484,
+      0.4911328760465858
+    ],
+    "macro_f1": [
+      0.3235947405175237,
+      0.4340560460114116
+    ],
+    "malignant_sensitivity": [
+      0.0,
+      0.09402515723270435
+    ],
+    "macro_roc_auc": [
+      0.6915395128468624,
+      0.8024397023898635
+    ]
+  },
+  "bootstrap": {
+    "reps": 2000,
+    "seed": 20261202,
+    "unit": "patient_id group"
+  }
+}

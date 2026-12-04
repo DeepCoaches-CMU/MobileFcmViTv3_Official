@@ -1,0 +1,73 @@
+# Protocol v1 base config (P1.3) — LOCKED 2026-12-02. Do not edit; add a new
+# version instead. Hyperparameters are mobilefcmvitv3/configs/ablation_base.yaml
+# (frozen 2026-07-21, before any test-set access). Only the items marked
+# [P1.3] differ, each required by the protocol, not tuned.
+
+model: mobilefcmvitv3_s
+num_classes: 3
+backbone: official                          # [P1.3] official MobileViTv3-S (audit/P0.3/ADDENDUM_backbone.md)
+use_fcm: true
+pretrained_weights: baseline/Models/MobileViTv3-v1/results_classification/mobilevitv3_S_e300_7930/checkpoint_ema_best.pt  # [P1.3] ImageNet-1k, loads fully
+input_norm: none                            # [P1.3] cvnets checkpoints were trained on raw [0,1] RGB
+
+data_dir: datasets/BUSI_split_v3            # [P1.3] group-aware split (P1.1)
+split_manifest: data/BUSI_split_v3.json
+split_manifest_sha256: 24d847af14bfb30e0c6c3ac04dc1bf240d798424845c19fe3f8f1ad279f5644c
+
+# Feature-space soft clustering (unchanged)
+fcm_k: 3
+fcm_proj_dim: 32
+tau: 1.0
+fcm_m: 2.0
+membership: softmax
+normalize_feat: true
+fusion_type: attention
+lambda_clust: 0.1
+lambda_entropy: 0.0
+
+# Architecture
+dropout: 0.2
+attn_dropout: 0.0
+ffn_dropout: 0.0
+drop_path_rate: 0.2                         # NB: not wired into the model (P0.3); kept for provenance
+
+# Training
+batch_size: 32
+validation_batch_size: 16
+epochs: 300
+lr: 1.0e-4
+warmup_lr: 1.0e-7
+min_lr: 1.0e-7
+warmup_epochs: 5
+weight_decay: 0.02
+opt_eps: 1.0e-8
+opt_betas: [0.9, 0.999]
+clip_grad: 5.0
+
+# Augmentation
+color_jitter: 0.4
+hflip: 0.5
+vflip: 0.3
+scale: [0.08, 1.0]
+ratio: [0.75, 1.3333333333333333]
+mixup: 0.2
+cutmix: 0.2
+mixup_prob: 0.3
+mixup_switch_prob: 0.5
+smoothing: 0.1
+
+# Class imbalance
+use_class_weights: true
+class_weights_source: train                 # [P1.3] inverse frequency of the TRAINING partition (C7)
+use_balanced_sampler: false
+
+# Selection
+selection_metric: macro_f1                  # [P1.3] val macro-F1, ties -> lower val loss; raw-vs-EMA by same rule, recorded
+patience_epochs: 80
+
+amp: true
+workers: 8
+pin_mem: true
+log_wandb: false
+model_ema: true
+model_ema_decay: 0.9998

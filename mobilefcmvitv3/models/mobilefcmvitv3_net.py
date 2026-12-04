@@ -27,6 +27,10 @@ from timm.models.registry import register_model
 from .mobilevitv3_block import (
     ConvLayer, InvertedResidual, MobileViTv3Block,
     MOBILEVITV3_S_CONFIG as _S_CONFIG,
+    BACKBONE_CONFIGS,
+    _make_mv2_stage,
+    _make_mit_stage,
+    set_bn_eps,
 )
 from .soft_clustering import SoftClusteringLayer
 
@@ -101,27 +105,57 @@ class MobileFCMViTv3(nn.Module):
         attn_dropout: float = 0.0,
         ffn_dropout: float = 0.0,
         cfg: dict = None,
+        use_fcm: bool = True,
     ):
         super().__init__()
+        if isinstance(cfg, str):
+            cfg = BACKBONE_CONFIGS[cfg]
         cfg = cfg or _S_CONFIG
+        # use_fcm=False builds the matched no-FCM control (P2.1/P2.3): identical
+        # backbone, conv_1x1_exp and classifier; the FCM projection, clustering
+        # and fusion modules do not exist, and forward() feeds features straight
+        # to the classifier.
+        self.use_fcm = use_fcm
 
         # ── Backbone (names match cvnets checkpoint) ──────────────────────────
         self.conv_1 = ConvLayer(in_chans, 16, kernel_size=3, stride=2, padding=1)
 
-        self.layer_1 = self._make_mv2_stage(16,  cfg['layer_1'])
-        self.layer_2 = self._make_mv2_stage(32,  cfg['layer_2'])
-        self.layer_3 = self._make_mit_stage(64,  cfg['layer_3'],
-                                            dropout, attn_dropout, ffn_dropout)
-        self.layer_4 = self._make_mit_stage(96,  cfg['layer_4'],
-                                            dropout, attn_dropout, ffn_dropout)
-        self.layer_5 = self._make_mit_stage(128, cfg['layer_5'],
-                                            dropout, attn_dropout, ffn_dropout)
+        lb = cfg.get('local_bias', True)
+        self.layer_1 = _make_mv2_stage(16, cfg['layer_1'])
+        self.layer_2 = _make_mv2_stage(cfg['layer_1']['out'], cfg['layer_2'])
+        self.layer_3 = _make_mit_stage(cfg['layer_2']['out'], cfg['layer_3'],
+                                       dropout, attn_dropout, ffn_dropout, lb)
+        self.layer_4 = _make_mit_stage(cfg['layer_3']['out'], cfg['layer_4'],
+                                       dropout, attn_dropout, ffn_dropout, lb)
+        self.layer_5 = _make_mit_stage(cfg['layer_4']['out'], cfg['layer_5'],
+                                       dropout, attn_dropout, ffn_dropout, lb)
 
-        exp_ch = min(cfg['exp_factor'] * 160, 960)   # 640
-        self.conv_1x1_exp = ConvLayer(160, exp_ch, kernel_size=1, padding=0)
+        last = cfg['layer_5']['out']
+        exp_ch = min(cfg['exp_factor'] * last, 960)   # legacy 640, official 960
+        self.conv_1x1_exp = ConvLayer(last, exp_ch, kernel_size=1, padding=0)
+        self._bn_eps = cfg.get('bn_eps', 1e-4)
 
         # ── FCM projection ────────────────────────────────────────────────────
+        if not use_fcm:
+            self.fcm_proj = self.clustering = self.fcm_fusion = None
         clust_ch = fcm_proj_dim if fcm_proj_dim > 0 else exp_ch
+        if use_fcm:
+            self._build_fcm(exp_ch, clust_ch, fcm_k, fcm_proj_dim, tau, fcm_m,
+                            membership, normalize_feat, fusion_type)
+
+        # ── Classifier ────────────────────────────────────────────────────────
+        self.classifier = nn.Sequential(
+            nn.AdaptiveAvgPool2d(1),
+            nn.Flatten(),
+            nn.Dropout(p=dropout),
+            nn.Linear(exp_ch, num_classes),
+        )
+
+        self._init_weights()
+        set_bn_eps(self, self._bn_eps)
+
+    def _build_fcm(self, exp_ch, clust_ch, fcm_k, fcm_proj_dim, tau, fcm_m,
+                   membership, normalize_feat, fusion_type):
         self.fcm_proj = (nn.Conv2d(exp_ch, fcm_proj_dim, kernel_size=1, bias=False)
                          if fcm_proj_dim > 0 else nn.Identity())
 
@@ -142,16 +176,6 @@ class MobileFCMViTv3(nn.Module):
             self.fcm_fusion = ConcatFusion(exp_ch, fcm_k)
         else:
             raise ValueError(f"fusion_type must be 'attention' or 'concat', got '{fusion_type}'")
-
-        # ── Classifier ────────────────────────────────────────────────────────
-        self.classifier = nn.Sequential(
-            nn.AdaptiveAvgPool2d(1),
-            nn.Flatten(),
-            nn.Dropout(p=dropout),
-            nn.Linear(exp_ch, num_classes),
-        )
-
-        self._init_weights()
 
     # ── Stage builders ────────────────────────────────────────────────────────
 
@@ -219,6 +243,8 @@ class MobileFCMViTv3(nn.Module):
         x = self.layer_4(x)
         x = self.layer_5(x)
         features = self.conv_1x1_exp(x)                    # (B, 640, h, w)
+        if not self.use_fcm:
+            return self.classifier(features), None, None
 
         proj = self.fcm_proj(features)                     # (B, proj_dim, h, w)
         membership, c_loss, e_loss = self.clustering(proj) # (B, K, h, w)

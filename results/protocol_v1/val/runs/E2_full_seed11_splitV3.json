@@ -1,0 +1,95 @@
+{
+  "file": "/home/jgibson2/projects/ultrascannet_reproduced/runs/E2_full_seed11_splitV3/predictions/val.csv",
+  "n_images": 115,
+  "n_patient_groups": 115,
+  "images_without_patient_id": 0,
+  "classes": [
+    "benign",
+    "malignant",
+    "normal"
+  ],
+  "class_support": {
+    "benign": 64,
+    "malignant": 31,
+    "normal": 20
+  },
+  "confusion_matrix_rows_true_cols_pred": [
+    [
+      56,
+      6,
+      2
+    ],
+    [
+      2,
+      28,
+      1
+    ],
+    [
+      6,
+      0,
+      14
+    ]
+  ],
+  "accuracy": 0.8521739130434782,
+  "balanced_accuracy": 0.8260752688172044,
+  "macro_precision": 0.8406862745098039,
+  "macro_recall": 0.8260752688172044,
+  "macro_f1": 0.831098406098406,
+  "malignant_sensitivity": 0.9032258064516129,
+  "malignant_specificity": 0.9285714285714286,
+  "macro_roc_auc": 0.9285226021648049,
+  "log_loss": 0.541094203169816,
+  "per_class": {
+    "benign": {
+      "precision": 0.875,
+      "recall_sensitivity": 0.875,
+      "specificity": 0.8431372549019608,
+      "f1": 0.875,
+      "roc_auc": 0.8985906862745097,
+      "support": 64
+    },
+    "malignant": {
+      "precision": 0.8235294117647058,
+      "recall_sensitivity": 0.9032258064516129,
+      "specificity": 0.9285714285714286,
+      "f1": 0.8615384615384616,
+      "roc_auc": 0.9385560675883257,
+      "support": 31
+    },
+    "normal": {
+      "precision": 0.8235294117647058,
+      "recall_sensitivity": 0.7,
+      "specificity": 0.968421052631579,
+      "f1": 0.7567567567567567,
+      "roc_auc": 0.948421052631579,
+      "support": 20
+    }
+  },
+  "ci95_group_bootstrap": {
+    "accuracy": [
+      0.782608695652174,
+      0.9130434782608695
+    ],
+    "balanced_accuracy": [
+      0.7409819715571703,
+      0.9055655236576289
+    ],
+    "macro_f1": [
+      0.7488500404440533,
+      0.9055215838515859
+    ],
+    "malignant_sensitivity": [
+      0.7856366459627329,
+      1.0
+    ],
+    "macro_roc_auc": [
+      0.8881829348227385,
+      0.965563689958695
+    ]
+  },
+  "bootstrap": {
+    "reps": 2000,
+    "seed": 20261202,
+    "unit": "patient_id group"
+  }
+}

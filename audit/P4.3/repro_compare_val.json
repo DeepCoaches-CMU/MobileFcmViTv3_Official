@@ -1,0 +1,40 @@
+{
+  "a": "runs_repro/E2_full_seed11_splitV3/predictions/val.csv",
+  "b": "runs/E2_full_seed11_splitV3/predictions/val.csv",
+  "n_images": 115,
+  "n_patient_groups": 115,
+  "difference_a_minus_b": {
+    "accuracy": 0.017391304347826098,
+    "balanced_accuracy": 0.016330645161290236,
+    "macro_f1": 0.015376033024195102,
+    "malignant_sensitivity": -0.032258064516129004,
+    "macro_roc_auc": 0.011560603160335914
+  },
+  "ci95_group_bootstrap": {
+    "accuracy": [
+      -0.026086956521739202,
+      0.06956521739130428
+    ],
+    "balanced_accuracy": [
+      -0.054961856869184506,
+      0.08740860904162985
+    ],
+    "macro_f1": [
+      -0.045812289334700725,
+      0.0764332779281885
+    ],
+    "malignant_sensitivity": [
+      -0.1470588235294118,
+      0.07407407407407407
+    ],
+    "macro_roc_auc": [
+      -0.0341285979576337,
+      0.04480287650904356
+    ]
+  },
+  "mcnemar_exact": {
+    "a_right_b_wrong": 5,
+    "a_wrong_b_right": 3,
+    "p": 0.7265625
+  }
+}

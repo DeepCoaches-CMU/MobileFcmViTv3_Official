@@ -1,0 +1,24 @@
+# Protocol v1 experiment arms (P1.3). Each arm = base_v1.yaml + these overrides.
+# Seeds per arm: 11 22 33 44 55. Run ID: <arm>_seed<NN>_splitV3.
+# Arms are pre-specified here BEFORE any training; nothing is added after
+# seeing results without a new protocol version and a Decision Log entry.
+seeds: [11, 22, 33, 44, 55]
+arms:
+  # --- P2.1 baselines / P2.3 matched FCM ablation (E1, E2) ---
+  E2_full:        {}                                    # official backbone + FCM
+  E2_nofcm:       {use_fcm: false}                      # matched no-FCM control
+  E1_mnv3:        {model: "timm:mobilenetv3_large_100", timm_pretrained: true,
+                   pretrained_weights: "", input_norm: imagenet}   # light-CNN baseline
+  E0_legacy:      {backbone: legacy, input_norm: imagenet,
+                   pretrained_weights: "baseline/Models/MobileViTv3-v1/results_segmentation/mobilevitv3_S_voc_e50_7959/checkpoint_ema_best.pt"}
+                                                        # as-published architecture + init, for reference
+  # --- P2.2 pre-specified FCM variant (does an anti-collapse term change anything?) ---
+  E2_full_ent:    {lambda_entropy: 0.1}                 # minimises membership entropy -> confident assignments
+  # --- P2.5 imbalance 2x2 on the full model (E2_full = natural sampler + weighted CE) ---
+  E4_nat_ce:      {use_class_weights: false}
+  E4_bal_ce:      {use_balanced_sampler: true, use_class_weights: false}
+  E4_bal_wce:     {use_balanced_sampler: true}
+# --- E5 grouped 5-fold CV (one run per fold, seed 11), data_dir datasets/BUSI_split_v3_kfold/fold{k} ---
+cv:
+  folds: [0, 1, 2, 3, 4]
+  arms: [E2_full, E2_nofcm]

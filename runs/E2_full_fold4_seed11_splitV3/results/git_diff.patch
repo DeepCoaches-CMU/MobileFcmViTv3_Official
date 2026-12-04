@@ -1,0 +1,619 @@
+diff --git a/.gitignore b/.gitignore
+index 4bdff79..2606ed8 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -97,4 +97,14 @@ test_results/
+ ablation_results/
+ 
+ .claude/
+-*.tex
+\ No newline at end of file
++*.tex
++# protocol v1: keep run evidence (results/, predictions/) but not model weights
++runs/*/checkpoints/
++# exported ONNX models are large and regenerable (scripts/export_onnx.py)
++deploy/models/
++deploy/android/app/src/main/assets/models/
++deploy/android/app/src/main/assets/reference/
++deploy/android/.gradle/
++deploy/android/build/
++deploy/android/app/build/
++deploy/android/local.properties
+diff --git a/mobilefcmvitv3/models/mobilefcmvitv3_net.py b/mobilefcmvitv3/models/mobilefcmvitv3_net.py
+index d401db7..3ea8944 100644
+--- a/mobilefcmvitv3/models/mobilefcmvitv3_net.py
++++ b/mobilefcmvitv3/models/mobilefcmvitv3_net.py
+@@ -27,6 +27,10 @@ from timm.models.registry import register_model
+ from .mobilevitv3_block import (
+     ConvLayer, InvertedResidual, MobileViTv3Block,
+     MOBILEVITV3_S_CONFIG as _S_CONFIG,
++    BACKBONE_CONFIGS,
++    _make_mv2_stage,
++    _make_mit_stage,
++    set_bn_eps,
+ )
+ from .soft_clustering import SoftClusteringLayer
+ 
+@@ -101,27 +105,57 @@ class MobileFCMViTv3(nn.Module):
+         attn_dropout: float = 0.0,
+         ffn_dropout: float = 0.0,
+         cfg: dict = None,
++        use_fcm: bool = True,
+     ):
+         super().__init__()
++        if isinstance(cfg, str):
++            cfg = BACKBONE_CONFIGS[cfg]
+         cfg = cfg or _S_CONFIG
++        # use_fcm=False builds the matched no-FCM control (P2.1/P2.3): identical
++        # backbone, conv_1x1_exp and classifier; the FCM projection, clustering
++        # and fusion modules do not exist, and forward() feeds features straight
++        # to the classifier.
++        self.use_fcm = use_fcm
+ 
+         # ── Backbone (names match cvnets checkpoint) ──────────────────────────
+         self.conv_1 = ConvLayer(in_chans, 16, kernel_size=3, stride=2, padding=1)
+ 
+-        self.layer_1 = self._make_mv2_stage(16,  cfg['layer_1'])
+-        self.layer_2 = self._make_mv2_stage(32,  cfg['layer_2'])
+-        self.layer_3 = self._make_mit_stage(64,  cfg['layer_3'],
+-                                            dropout, attn_dropout, ffn_dropout)
+-        self.layer_4 = self._make_mit_stage(96,  cfg['layer_4'],
+-                                            dropout, attn_dropout, ffn_dropout)
+-        self.layer_5 = self._make_mit_stage(128, cfg['layer_5'],
+-                                            dropout, attn_dropout, ffn_dropout)
+-
+-        exp_ch = min(cfg['exp_factor'] * 160, 960)   # 640
+-        self.conv_1x1_exp = ConvLayer(160, exp_ch, kernel_size=1, padding=0)
++        lb = cfg.get('local_bias', True)
++        self.layer_1 = _make_mv2_stage(16, cfg['layer_1'])
++        self.layer_2 = _make_mv2_stage(cfg['layer_1']['out'], cfg['layer_2'])
++        self.layer_3 = _make_mit_stage(cfg['layer_2']['out'], cfg['layer_3'],
++                                       dropout, attn_dropout, ffn_dropout, lb)
++        self.layer_4 = _make_mit_stage(cfg['layer_3']['out'], cfg['layer_4'],
++                                       dropout, attn_dropout, ffn_dropout, lb)
++        self.layer_5 = _make_mit_stage(cfg['layer_4']['out'], cfg['layer_5'],
++                                       dropout, attn_dropout, ffn_dropout, lb)
++
++        last = cfg['layer_5']['out']
++        exp_ch = min(cfg['exp_factor'] * last, 960)   # legacy 640, official 960
++        self.conv_1x1_exp = ConvLayer(last, exp_ch, kernel_size=1, padding=0)
++        self._bn_eps = cfg.get('bn_eps', 1e-4)
+ 
+         # ── FCM projection ────────────────────────────────────────────────────
++        if not use_fcm:
++            self.fcm_proj = self.clustering = self.fcm_fusion = None
+         clust_ch = fcm_proj_dim if fcm_proj_dim > 0 else exp_ch
++        if use_fcm:
++            self._build_fcm(exp_ch, clust_ch, fcm_k, fcm_proj_dim, tau, fcm_m,
++                            membership, normalize_feat, fusion_type)
++
++        # ── Classifier ────────────────────────────────────────────────────────
++        self.classifier = nn.Sequential(
++            nn.AdaptiveAvgPool2d(1),
++            nn.Flatten(),
++            nn.Dropout(p=dropout),
++            nn.Linear(exp_ch, num_classes),
++        )
++
++        self._init_weights()
++        set_bn_eps(self, self._bn_eps)
++
++    def _build_fcm(self, exp_ch, clust_ch, fcm_k, fcm_proj_dim, tau, fcm_m,
++                   membership, normalize_feat, fusion_type):
+         self.fcm_proj = (nn.Conv2d(exp_ch, fcm_proj_dim, kernel_size=1, bias=False)
+                          if fcm_proj_dim > 0 else nn.Identity())
+ 
+@@ -143,16 +177,6 @@ class MobileFCMViTv3(nn.Module):
+         else:
+             raise ValueError(f"fusion_type must be 'attention' or 'concat', got '{fusion_type}'")
+ 
+-        # ── Classifier ────────────────────────────────────────────────────────
+-        self.classifier = nn.Sequential(
+-            nn.AdaptiveAvgPool2d(1),
+-            nn.Flatten(),
+-            nn.Dropout(p=dropout),
+-            nn.Linear(exp_ch, num_classes),
+-        )
+-
+-        self._init_weights()
+-
+     # ── Stage builders ────────────────────────────────────────────────────────
+ 
+     @staticmethod
+@@ -219,6 +243,8 @@ class MobileFCMViTv3(nn.Module):
+         x = self.layer_4(x)
+         x = self.layer_5(x)
+         features = self.conv_1x1_exp(x)                    # (B, 640, h, w)
++        if not self.use_fcm:
++            return self.classifier(features), None, None
+ 
+         proj = self.fcm_proj(features)                     # (B, proj_dim, h, w)
+         membership, c_loss, e_loss = self.clustering(proj) # (B, K, h, w)
+diff --git a/mobilefcmvitv3/models/mobilevitv3_block.py b/mobilefcmvitv3/models/mobilevitv3_block.py
+index 5f70a6e..8b27234 100644
+--- a/mobilefcmvitv3/models/mobilevitv3_block.py
++++ b/mobilefcmvitv3/models/mobilevitv3_block.py
+@@ -195,12 +195,16 @@ class MobileViTv3Block(nn.Module):
+                  n_transformer_blocks: int = 2, head_dim: int = 32,
+                  patch_h: int = 2, patch_w: int = 2,
+                  attn_dropout: float = 0.0, dropout: float = 0.0,
+-                 ffn_dropout: float = 0.0, conv_ksize: int = 3):
++                 ffn_dropout: float = 0.0, conv_ksize: int = 3,
++                 num_heads: int = None, local_bias: bool = True):
+         super().__init__()
+ 
+-        assert transformer_dim % head_dim == 0, \
+-            f"transformer_dim {transformer_dim} must be divisible by head_dim {head_dim}"
+-        num_heads = transformer_dim // head_dim
++        # num_heads (official cvnets 'number_heads') takes precedence over head_dim
++        if num_heads is None:
++            assert transformer_dim % head_dim == 0, \
++                f"transformer_dim {transformer_dim} must be divisible by head_dim {head_dim}"
++            num_heads = transformer_dim // head_dim
++        assert transformer_dim % num_heads == 0
+ 
+         # local_rep: named conv_3x3 (DW) and conv_1x1 (PW, no norm/act)
+         self.local_rep = nn.Sequential()
+@@ -212,7 +216,7 @@ class MobileViTv3Block(nn.Module):
+         self.local_rep.add_module('conv_1x1', ConvLayer(
+             in_channels, transformer_dim,
+             kernel_size=1, padding=0,
+-            use_norm=False, use_act=False
++            use_norm=False, use_act=False, bias=local_bias
+         ))
+ 
+         # global_rep: N TransformerEncoder blocks + final LayerNorm
+@@ -300,6 +304,33 @@ MOBILEVITV3_S_CONFIG = {
+     'exp_factor': 4,   # 160 * 4 = 640
+ }
+ 
++# LEGACY (above): the config every run up to 2026-12 used. It mixes MobileViT-v1-S
++# widths (96/128/160, exp 640) with v3 blocks, so NO official MobileViTv3
++# checkpoint fits it: ~30% of backbone tensors stay randomly initialised when
++# loading VOC/ImageNet weights (audit/P0.3/ADDENDUM_backbone.md).
++#
++# OFFICIAL (below): cvnets mobilevit.py mode='small_v3' with number_heads=4,
++# local conv_1x1 without bias, BatchNorm eps 1e-5 — loads the official
++# MobileViTv3-S checkpoints strictly (backbone).
++MOBILEVITV3_S_OFFICIAL_CONFIG = {
++    'layer_1': {'out': 32,  'blocks': 1, 'stride': 1, 'expand': 4},
++    'layer_2': {'out': 64,  'blocks': 3, 'stride': 2, 'expand': 4},
++    'layer_3': {'out': 128, 'blocks': 1, 'stride': 2, 'expand': 4,
++                'tr_dim': 144, 'ffn_dim': 288, 'tr_blocks': 2, 'num_heads': 4,
++                'patch_h': 2, 'patch_w': 2},
++    'layer_4': {'out': 256, 'blocks': 1, 'stride': 2, 'expand': 4,
++                'tr_dim': 192, 'ffn_dim': 384, 'tr_blocks': 4, 'num_heads': 4,
++                'patch_h': 2, 'patch_w': 2},
++    'layer_5': {'out': 320, 'blocks': 1, 'stride': 2, 'expand': 4,
++                'tr_dim': 240, 'ffn_dim': 480, 'tr_blocks': 3, 'num_heads': 4,
++                'patch_h': 2, 'patch_w': 2},
++    'exp_factor': 4,   # min(320 * 4, 960) = 960
++    'local_bias': False,
++    'bn_eps': 1e-5,
++}
++
++BACKBONE_CONFIGS = {'legacy': MOBILEVITV3_S_CONFIG, 'official': MOBILEVITV3_S_OFFICIAL_CONFIG}
++
+ 
+ def _make_mv2_stage(in_ch: int, cfg: dict) -> nn.Sequential:
+     layers, out_ch = [], cfg['out']
+@@ -312,7 +343,7 @@ def _make_mv2_stage(in_ch: int, cfg: dict) -> nn.Sequential:
+ 
+ 
+ def _make_mit_stage(in_ch: int, cfg: dict,
+-                    dropout, attn_dropout, ffn_dropout) -> nn.Sequential:
++                    dropout, attn_dropout, ffn_dropout, local_bias=True) -> nn.Sequential:
+     out_ch = cfg['out']
+     return nn.Sequential(
+         InvertedResidual(in_ch, out_ch, stride=cfg['stride'],
+@@ -322,7 +353,9 @@ def _make_mit_stage(in_ch: int, cfg: dict,
+             transformer_dim=cfg['tr_dim'],
+             ffn_dim=cfg['ffn_dim'],
+             n_transformer_blocks=cfg['tr_blocks'],
+-            head_dim=cfg['head_dim'],
++            head_dim=cfg.get('head_dim', 32),
++            num_heads=cfg.get('num_heads'),
++            local_bias=local_bias,
+             patch_h=cfg['patch_h'],
+             patch_w=cfg['patch_w'],
+             attn_dropout=attn_dropout,
+@@ -343,14 +376,23 @@ def build_mobilevitv3_s_backbone(in_chans=3, dropout=0.1, attn_dropout=0.0,
+     Returns: (backbone: nn.ModuleDict, exp_ch: int)
+     """
+     cfg = cfg or MOBILEVITV3_S_CONFIG
++    lb = cfg.get('local_bias', True)
+     backbone = nn.ModuleDict({
+         'conv_1':   ConvLayer(in_chans, 16, kernel_size=3, stride=2, padding=1),
+         'layer_1':  _make_mv2_stage(16, cfg['layer_1']),
+-        'layer_2':  _make_mv2_stage(32, cfg['layer_2']),
+-        'layer_3':  _make_mit_stage(64,  cfg['layer_3'], dropout, attn_dropout, ffn_dropout),
+-        'layer_4':  _make_mit_stage(96,  cfg['layer_4'], dropout, attn_dropout, ffn_dropout),
+-        'layer_5':  _make_mit_stage(128, cfg['layer_5'], dropout, attn_dropout, ffn_dropout),
++        'layer_2':  _make_mv2_stage(cfg['layer_1']['out'], cfg['layer_2']),
++        'layer_3':  _make_mit_stage(cfg['layer_2']['out'], cfg['layer_3'], dropout, attn_dropout, ffn_dropout, lb),
++        'layer_4':  _make_mit_stage(cfg['layer_3']['out'], cfg['layer_4'], dropout, attn_dropout, ffn_dropout, lb),
++        'layer_5':  _make_mit_stage(cfg['layer_4']['out'], cfg['layer_5'], dropout, attn_dropout, ffn_dropout, lb),
+     })
+-    exp_ch = min(cfg['exp_factor'] * 160, 960)   # 640
+-    backbone['conv_1x1_exp'] = ConvLayer(160, exp_ch, kernel_size=1, padding=0)
++    last = cfg['layer_5']['out']
++    exp_ch = min(cfg['exp_factor'] * last, 960)
++    backbone['conv_1x1_exp'] = ConvLayer(last, exp_ch, kernel_size=1, padding=0)
++    set_bn_eps(backbone, cfg.get('bn_eps', 1e-4))
+     return backbone, exp_ch
++
++
++def set_bn_eps(module: nn.Module, eps: float):
++    for m in module.modules():
++        if isinstance(m, nn.BatchNorm2d):
++            m.eps = eps
+diff --git a/mobilefcmvitv3/scripts/train.py b/mobilefcmvitv3/scripts/train.py
+index 54b4e19..5bb7309 100644
+--- a/mobilefcmvitv3/scripts/train.py
++++ b/mobilefcmvitv3/scripts/train.py
+@@ -13,7 +13,11 @@ Usage:
+ 
+ import numpy as np
+ import argparse
++import hashlib
+ import os
++import random
++import socket
++import subprocess
+ import sys
+ import time
+ import yaml
+@@ -39,7 +43,7 @@ from timm.scheduler import CosineLRScheduler
+ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+ from mobilefcmvitv3.models import MobileFCMViTv3, FCMOnlyNet, MobileViTv3OnlyNet
+ from mobilefcmvitv3.utils.dataset import BUSIDataset
+-from mobilefcmvitv3.utils.augmentation import build_train_transform, build_val_transform
++from mobilefcmvitv3.utils.augmentation import build_train_transform, build_val_transform, norm_stats
+ from mobilefcmvitv3.utils.class_imbalance import build_loss_fn
+ from mobilefcmvitv3.utils.metrics import (
+     compute_extended_metrics, flatten_for_wandb, save_metrics_json, compute_efficiency
+@@ -61,7 +65,9 @@ except ImportError:
+ def parse_args():
+     p = argparse.ArgumentParser()
+     p.add_argument('-c', '--config', default='', type=str)
+-    p.add_argument('--data_dir', type=str, default='datasets/BUSI_split')
++    p.add_argument('--data_dir', type=str, default=None,
++                   help="split root with train/ and validation/; falls back to cfg['data_dir'], "
++                        "then datasets/BUSI_split")
+     p.add_argument('--experiment', type=str, default='')
+     p.add_argument('--seed', type=int, default=None)
+     p.add_argument('--resume', action='store_true', default=False,
+@@ -123,6 +129,13 @@ def build_model(cfg):
+     fusion model for backward compatibility with configs that omit 'model'.
+     """
+     name = cfg.get('model', 'mobilefcmvitv3_s')
++    if name.startswith('timm:'):
++        # Light-CNN baselines (P2.1), e.g. 'timm:mobilenetv3_large_100'.
++        # ImageNet weights come from timm/HF when cfg['timm_pretrained'] is true.
++        from mobilefcmvitv3.models.timm_baseline import TimmClassifier
++        return TimmClassifier(name.split(':', 1)[1], num_classes=cfg.get('num_classes', 3),
++                              pretrained=cfg.get('timm_pretrained', False),
++                              dropout=cfg.get('dropout', 0.1))
+     if name == 'fcm_only':
+         return FCMOnlyNet(
+             num_classes=cfg.get('num_classes', 3),
+@@ -148,9 +161,78 @@ def build_model(cfg):
+         dropout=cfg.get('dropout', 0.1),
+         attn_dropout=cfg.get('attn_dropout', 0.0),
+         ffn_dropout=cfg.get('ffn_dropout', 0.0),
++        cfg=cfg.get('backbone', None),          # None/'legacy' (default) | 'official'
++        use_fcm=cfg.get('use_fcm', True),       # False = matched no-FCM control
+     )
+ 
+ 
++def _selection_key(metrics, ext, rule):
++    """Larger is better. 'top1' = legacy rule; 'macro_f1' = protocol v1
++    (macro-F1 on validation, ties broken by lower validation loss)."""
++    if rule == 'top1':
++        return (metrics['top1'],)
++    if rule == 'macro_f1':
++        return (round(ext['f1_macro'], 6), -metrics['loss'])
++    raise ValueError(f'unknown selection_metric {rule!r}')
++
++
++def _atomic_save(obj, path):
++    """Write to a temp file then rename, so a pre-empted job never leaves a
++    truncated checkpoint behind (protocol v1 runs on a pre-emptible partition)."""
++    tmp = str(path) + '.tmp'
++    torch.save(obj, tmp)
++    os.replace(tmp, str(path))
++
++
++def _sha256(path):
++    h = hashlib.sha256()
++    with open(path, 'rb') as f:
++        for chunk in iter(lambda: f.read(1 << 20), b''):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def _write_run_info(res_dir, cfg, args, seed, data_dir, n_train, n_val, class_counts, weights):
++    """Provenance record for the run register (P0.1 rules): code version incl.
++    uncommitted diff, split manifest hash, environment, data counts."""
++    def sh(cmd):
++        try:
++            return subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip()
++        except Exception as e:  # noqa: BLE001
++            return f'ERR {e}'
++    diff = sh(['git', 'diff', 'HEAD'])
++    # A resumed (e.g. pre-empted) run keeps its original record; each restart
++    # is recorded alongside as run_info_restart<N>.json.
++    n = 0
++    name = 'run_info.json'
++    while (res_dir / name).exists():
++        n += 1
++        name = f'run_info_restart{n}.json'
++    (res_dir / ('git_diff.patch' if n == 0 else f'git_diff_restart{n}.patch')).write_text(diff + '\n')
++    manifest = cfg.get('split_manifest')
++    info = {
++        'started': datetime.now().isoformat(timespec='seconds'),
++        'host': socket.gethostname(),
++        'gpu': torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
++        'slurm_job_id': os.environ.get('SLURM_JOB_ID'),
++        'git_commit': sh(['git', 'rev-parse', 'HEAD']),
++        'git_dirty': bool(diff),
++        'git_diff_sha256': hashlib.sha256(diff.encode()).hexdigest(),
++        'config_file': args.config, 'resolved_config': cfg, 'seed': seed,
++        'data_dir': data_dir,
++        'split_manifest': manifest,
++        'split_manifest_sha256': _sha256(manifest) if manifest and os.path.exists(manifest) else None,
++        'n_train': n_train, 'n_val': n_val, 'train_class_counts': class_counts,
++        'class_weights_used': weights,
++        'torch': torch.__version__, 'cuda': torch.version.cuda, 'python': sys.version.split()[0],
++    }
++    with open(res_dir / name, 'w') as f:
++        json.dump(info, f, indent=2, default=str)
++    expected = cfg.get('split_manifest_sha256')
++    if expected and info['split_manifest_sha256'] != expected:
++        raise SystemExit(f"split manifest hash {info['split_manifest_sha256']} != locked {expected}")
++
++
+ # ── Training / validation loops ───────────────────────────────────────────────
+ 
+ def train_one_epoch(model, loader, optimizer, loss_fn, scaler, mixup_fn,
+@@ -236,8 +318,13 @@ def validate(model, loader, loss_fn, amp_autocast, log_suffix=''):
+ def main():
+     args, cfg = parse_args()
+     seed = cfg.get('seed', 42) if args.seed is None else args.seed
++    cfg['seed'] = seed
++    random.seed(seed)
+     torch.manual_seed(seed)
++    torch.cuda.manual_seed_all(seed)
+     np.random.seed(seed)
++    torch.backends.cudnn.benchmark = False
++    data_dir = args.data_dir or cfg.get('data_dir', 'datasets/BUSI_split')
+ 
+     # Dirs
+     exp_name = args.experiment or cfg.get('experiment',
+@@ -310,8 +397,9 @@ def main():
+         hflip=cfg.get('hflip', 0.5),
+         vflip=cfg.get('vflip', 0.0),
+         color_jitter=cfg.get('color_jitter', 0.2),
++        mean=norm_stats(cfg)[0], std=norm_stats(cfg)[1],
+     )
+-    val_tf = build_val_transform(img_size=img_size)
++    val_tf = build_val_transform(img_size=img_size, mean=norm_stats(cfg)[0], std=norm_stats(cfg)[1])
+ 
+ 
+     # Support multiple dataset roots if data_dirs is specified in config
+@@ -333,8 +421,8 @@ def main():
+         dataset_train = ConcatDataset(train_datasets)
+         dataset_val = ConcatDataset(val_datasets)
+     else:
+-        train_dir = os.path.join(args.data_dir, 'train')
+-        val_dir   = os.path.join(args.data_dir, 'validation')
++        train_dir = os.path.join(data_dir, 'train')
++        val_dir   = os.path.join(data_dir, 'validation')
+         dataset_train = BUSIDataset(train_dir, transform=train_tf)
+         dataset_val   = BUSIDataset(val_dir,   transform=val_tf)
+ 
+@@ -352,8 +440,11 @@ def main():
+         )
+         train_shuffle = False  # sampler and shuffle are mutually exclusive in DataLoader
+         _logger.info(f"Using WeightedRandomSampler — class counts: {class_counts.tolist()}")
++    g = torch.Generator()
++    g.manual_seed(seed)
+     loader_train = DataLoader(dataset_train, batch_size=bs, shuffle=train_shuffle,
+-                              sampler=train_sampler,
++                              sampler=train_sampler, generator=g,
++                              worker_init_fn=lambda w: np.random.seed(seed * 1000 + w),
+                               num_workers=cfg.get('workers', 8),
+                               pin_memory=cfg.get('pin_mem', True), drop_last=True)
+     loader_val   = DataLoader(dataset_val,
+@@ -363,6 +454,17 @@ def main():
+ 
+     _logger.info(f"Train: {len(dataset_train)} | Val: {len(dataset_val)}")
+ 
++    # Class weights: 'train' = inverse frequency of the TRAINING partition
++    # (protocol v1, w_c = N / (C * n_c)); 'hardcoded' = legacy full-dataset weights.
++    train_counts = np.bincount(_dataset_labels(dataset_train), minlength=cfg.get('num_classes', 3))
++    class_weights = None
++    if cfg.get('class_weights_source', 'hardcoded') == 'train':
++        class_weights = (train_counts.sum() / (len(train_counts) * train_counts)).tolist()
++        _logger.info(f"Class weights from training partition {train_counts.tolist()}: "
++                     f"{[round(w, 4) for w in class_weights]}")
++    _write_run_info(res_dir, cfg, args, seed, data_dir, len(dataset_train), len(dataset_val),
++                    train_counts.tolist(), class_weights if cfg.get('use_class_weights', True) else None)
++
+     # Mixup
+     mixup_active = cfg.get('mixup', 0) > 0 or cfg.get('cutmix', 0) > 0
+     mixup_fn = None
+@@ -385,6 +487,7 @@ def main():
+         num_classes=cfg.get('num_classes', 3),
+         focal_gamma=cfg.get('focal_gamma', 0.0),
+         cost_sensitive_beta=cfg.get('cost_sensitive_beta', 0.0),
++        class_weights=class_weights,
+     )
+     val_loss_fn = nn.CrossEntropyLoss().cuda()
+ 
+@@ -419,6 +522,8 @@ def main():
+         _logger.info("Using native AMP.")
+ 
+     # Training loop
++    selection_rule = cfg.get('selection_metric', 'top1')
++    best_key = None
+     best_top1 = float('-inf')
+     best_epoch = 0
+     epochs_no_improve = 0
+@@ -435,6 +540,7 @@ def main():
+             model_ema.module.load_state_dict(resume_ckpt['ema_state_dict'])
+         start_epoch = resume_ckpt['epoch'] + 1
+         best_top1 = resume_ckpt.get('best_top1', float('-inf'))
++        best_key = tuple(resume_ckpt['best_key']) if resume_ckpt.get('best_key') is not None else None
+         best_epoch = resume_ckpt.get('best_epoch', 0)
+         epochs_no_improve = resume_ckpt.get('epochs_no_improve', 0)
+         _logger.info(f"  Resumed at epoch {start_epoch} | best_top1={best_top1:.2f}% (epoch {best_epoch})")
+@@ -447,13 +553,21 @@ def main():
+             scaler, mixup_fn, epoch, cfg, amp_autocast)
+ 
+         eval_metrics = validate(model, loader_val, val_loss_fn, amp_autocast)
++        eval_ext = compute_extended_metrics(eval_metrics['_targets'], eval_metrics['_preds'],
++                                            eval_metrics['_probs'], n_boot=0)
++        selected = 'raw'
+ 
+         if model_ema is not None:
+             model_ema.update(model)
+             ema_metrics = validate(model_ema.module, loader_val,
+                                    val_loss_fn, amp_autocast, log_suffix=' (EMA)')
+-            if ema_metrics['top1'] > eval_metrics['top1']:
+-                eval_metrics = ema_metrics
++            ema_ext = compute_extended_metrics(ema_metrics['_targets'], ema_metrics['_preds'],
++                                               ema_metrics['_probs'], n_boot=0)
++            # Same rule decides raw-vs-EMA and best epoch; the winner is recorded
++            # in the checkpoint ('selected_weights') so evaluation loads it (P1.2).
++            if _selection_key(ema_metrics, ema_ext, selection_rule) > \
++                    _selection_key(eval_metrics, eval_ext, selection_rule):
++                eval_metrics, eval_ext, selected = ema_metrics, ema_ext, 'ema'
+ 
+         top1 = eval_metrics['top1']
+         preds, targets, probs = (eval_metrics.pop('_preds'),
+@@ -461,6 +575,7 @@ def main():
+                                  eval_metrics.pop('_probs'))
+ 
+         ext = compute_extended_metrics(targets, preds, probs, n_boot=200)
++        key = _selection_key(eval_metrics, eval_ext, selection_rule)
+ 
+         # Mirror mambavision: surface macro metrics into eval_metrics so
+         # the checkpoint saver and summary CSV see them.
+@@ -538,7 +653,8 @@ def main():
+         })
+ 
+         # Checkpoint
+-        if top1 > best_top1:
++        if best_key is None or key > best_key:
++            best_key = key
+             best_top1 = top1
+             best_epoch = epoch
+             epochs_no_improve = 0
+@@ -547,8 +663,13 @@ def main():
+                 'state_dict': model.state_dict(),
+                 'ema_state_dict': model_ema.module.state_dict() if model_ema else None,
+                 'optimizer': optimizer.state_dict(),
++                'selected_weights': selected,
++                'selection_metric': selection_rule,
++                'selection_key': list(key),
++                'val_macro_f1': ext['f1_macro'], 'val_loss': eval_metrics['loss'],
++                'cfg': cfg,
+             }
+-            torch.save(ckpt, str(ckpt_dir / 'model_best.pth.tar'))
++            _atomic_save(ckpt, ckpt_dir / 'model_best.pth.tar')
+             save_metrics_json(record, str(res_dir / 'best_metrics.json'))
+             # Save best confusion matrix image
+             if cm is not None:
+@@ -568,15 +689,16 @@ def main():
+ 
+         # Save latest — includes everything --resume needs to continue exactly
+         # where this epoch left off (EMA state and best-so-far tracking).
+-        torch.save({
++        _atomic_save({
+             'epoch': epoch,
+             'state_dict': model.state_dict(),
+             'ema_state_dict': model_ema.module.state_dict() if model_ema else None,
+             'optimizer': optimizer.state_dict(),
+             'best_top1': best_top1,
++            'best_key': list(best_key) if best_key is not None else None,
+             'best_epoch': best_epoch,
+             'epochs_no_improve': epochs_no_improve,
+-        }, str(ckpt_dir / 'last.pth.tar'))
++        }, ckpt_dir / 'last.pth.tar')
+ 
+         if patience > 0 and epochs_no_improve >= patience:
+             _logger.info(f"Early stopping: no improvement for {patience} epochs.")
+@@ -594,7 +716,8 @@ def main():
+         writer.writerows(summary_rows)
+ 
+     with open(str(ckpt_dir / 'best.txt'), 'w') as f:
+-        f.write(f"best_top1={best_top1:.4f} at epoch={best_epoch}\n")
++        f.write(f"best_top1={best_top1:.4f} at epoch={best_epoch} "
++                f"selection={selection_rule} key={list(best_key) if best_key else None}\n")
+ 
+     _logger.info(f"*** Best top1: {best_top1:.2f}% (epoch {best_epoch})")
+ 
+diff --git a/mobilefcmvitv3/utils/augmentation.py b/mobilefcmvitv3/utils/augmentation.py
+index e6e2987..50f46bf 100644
+--- a/mobilefcmvitv3/utils/augmentation.py
++++ b/mobilefcmvitv3/utils/augmentation.py
+@@ -91,3 +91,17 @@ def build_tta_transforms(img_size: int = 224,
+         _make([],            bl),       # 6: bottom-left
+         _make([],            br),       # 7: bottom-right
+     ]
++
++
++# Input normalisation matched to the pretraining source (protocol v1):
++#   'imagenet' — timm/torchvision models (legacy default of this repo)
++#   'none'     — cvnets MobileViTv3 checkpoints, trained on raw [0, 1] RGB
++NORMALIZATION = {
++    'imagenet': ((0.485, 0.456, 0.406), (0.229, 0.224, 0.225)),
++    'none': ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0)),
++}
++
++
++def norm_stats(cfg: dict):
++    return NORMALIZATION[cfg.get('input_norm', 'imagenet')]
++
+diff --git a/mobilefcmvitv3/utils/class_imbalance.py b/mobilefcmvitv3/utils/class_imbalance.py
+index 6d5e211..2ab7a56 100644
+--- a/mobilefcmvitv3/utils/class_imbalance.py
++++ b/mobilefcmvitv3/utils/class_imbalance.py
+@@ -120,7 +120,8 @@ def build_loss_fn(smoothing: float = 0.1,
+                   num_classes: int = 3,
+                   focal_gamma: float = 0.0,
+                   cost_sensitive_beta: float = 0.0,
+-                  device: str = 'cuda') -> nn.Module:
++                  device: str = 'cuda',
++                  class_weights=None) -> nn.Module:
+     """
+     Build the appropriate loss function based on training configuration.
+ 
+@@ -137,7 +138,12 @@ def build_loss_fn(smoothing: float = 0.1,
+             existing precedence.
+         device:         device string
+     """
+-    weights = BUSI_CLASS_WEIGHTS.to(device) if (use_class_weights and num_classes == 3) else None
++    # class_weights (explicit, e.g. computed from the TRAINING partition — protocol
++    # v1) overrides the legacy hard-coded full-dataset BUSI_CLASS_WEIGHTS (C7).
++    if use_class_weights and class_weights is not None:
++        weights = torch.as_tensor(class_weights, dtype=torch.float32).to(device)
++    else:
++        weights = BUSI_CLASS_WEIGHTS.to(device) if (use_class_weights and num_classes == 3) else None
+ 
+     if mixup_active:
+         if weights is not None:
+diff --git a/mobilefcmvitv3/utils/metrics.py b/mobilefcmvitv3/utils/metrics.py
+index 546b103..23b0a7e 100644
+--- a/mobilefcmvitv3/utils/metrics.py
++++ b/mobilefcmvitv3/utils/metrics.py
+@@ -32,6 +32,8 @@ CLASS_NAMES = ['benign', 'malignant', 'normal']
+ # ── Bootstrap CI ──────────────────────────────────────────────────────────────
+ 
+ def bootstrap_ci(metric_fn, N, n_boot=1000, alpha=0.05, seed=42):
++    if n_boot <= 0:
++        return float('nan'), float('nan'), float('nan')
+     rng = np.random.default_rng(seed)
+     idx = np.arange(N)
+     scores = [metric_fn(rng.choice(idx, size=N, replace=True)) for _ in range(n_boot)]

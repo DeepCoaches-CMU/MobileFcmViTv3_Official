@@ -1,0 +1,240 @@
+{
+  "host": "babel-m5-32",
+  "cpu": "AMD EPYC 9354 32-Core Processor",
+  "python": "3.13.15",
+  "backend": "onnxruntime CPUExecutionProvider",
+  "images": "datasets/BUSI_split_v3/validation",
+  "n_images": 40,
+  "repeats": 3,
+  "results": [
+    {
+      "decode": {
+        "median_ms": 4.1063944809138775,
+        "p95_ms": 6.451260100584477,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.863596542738378,
+        "p95_ms": 4.142947553191334,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 31.796808005310595,
+        "p95_ms": 31.95025996537879,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.017950485926121473,
+        "p95_ms": 0.020201579900458455,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 38.92951650777832,
+        "p95_ms": 42.69067667191848,
+        "n": 120
+      },
+      "peak_rss_mb": 896.60546875,
+      "model": "E2_full_seed22_splitV3",
+      "variant": "fp32",
+      "threads": 1,
+      "model_size_mb": 19.487,
+      "source": {
+        "checkpoint": "runs/E2_full_seed22_splitV3/checkpoints/model_best.pth.tar",
+        "sha256": "aa6c26b8cc853e84ab7aa400170214ed325beef365e105f487bfed294e893801",
+        "weights": "raw",
+        "epoch": 38
+      }
+    },
+    {
+      "decode": {
+        "median_ms": 4.033837933093309,
+        "p95_ms": 6.264587037730962,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.9545885045081377,
+        "p95_ms": 4.236992466030642,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 20.531140035018325,
+        "p95_ms": 20.69827542291023,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.013635028153657913,
+        "p95_ms": 0.015312561299651861,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 27.564311574678868,
+        "p95_ms": 31.144892575684935,
+        "n": 120
+      },
+      "peak_rss_mb": 905.23046875,
+      "model": "E2_full_seed22_splitV3",
+      "variant": "fp32",
+      "threads": 4,
+      "model_size_mb": 19.487,
+      "source": {
+        "checkpoint": "runs/E2_full_seed22_splitV3/checkpoints/model_best.pth.tar",
+        "sha256": "aa6c26b8cc853e84ab7aa400170214ed325beef365e105f487bfed294e893801",
+        "weights": "raw",
+        "epoch": 38
+      }
+    },
+    {
+      "decode": {
+        "median_ms": 3.832162998151034,
+        "p95_ms": 6.212949496693909,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.903602027799934,
+        "p95_ms": 4.1926575533580035,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 32.28197357384488,
+        "p95_ms": 32.39175244816579,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.018189952243119478,
+        "p95_ms": 0.020593032240867615,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 39.05899845995009,
+        "p95_ms": 42.73596105631441,
+        "n": 120
+      },
+      "peak_rss_mb": 918.82421875,
+      "model": "E2_full_seed22_splitV3",
+      "variant": "fp16",
+      "threads": 1,
+      "model_size_mb": 9.882,
+      "source": {
+        "checkpoint": "runs/E2_full_seed22_splitV3/checkpoints/model_best.pth.tar",
+        "sha256": "aa6c26b8cc853e84ab7aa400170214ed325beef365e105f487bfed294e893801",
+        "weights": "raw",
+        "epoch": 38
+      }
+    },
+    {
+      "decode": {
+        "median_ms": 3.829173045232892,
+        "p95_ms": 6.231774570187554,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.9816030291840434,
+        "p95_ms": 4.261842026608065,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 37.51225146697834,
+        "p95_ms": 38.68822011863813,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.01816597068682313,
+        "p95_ms": 0.020487565780058503,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 44.938472972717136,
+        "p95_ms": 48.60887651448138,
+        "n": 120
+      },
+      "peak_rss_mb": 920.6640625,
+      "model": "E2_full_seed22_splitV3",
+      "variant": "fp16",
+      "threads": 4,
+      "model_size_mb": 9.882,
+      "source": {
+        "checkpoint": "runs/E2_full_seed22_splitV3/checkpoints/model_best.pth.tar",
+        "sha256": "aa6c26b8cc853e84ab7aa400170214ed325beef365e105f487bfed294e893801",
+        "weights": "raw",
+        "epoch": 38
+      }
+    },
+    {
+      "decode": {
+        "median_ms": 3.792332485318184,
+        "p95_ms": 6.062835082411766,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.8393150423653424,
+        "p95_ms": 4.113425040850416,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 24.940268020145595,
+        "p95_ms": 25.027233466971666,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.01605501165613532,
+        "p95_ms": 0.018070521764457226,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 31.580855487845838,
+        "p95_ms": 35.1906570373103,
+        "n": 120
+      },
+      "peak_rss_mb": 891.66015625,
+      "model": "E2_full_seed22_splitV3",
+      "variant": "int8_dynamic",
+      "threads": 1,
+      "model_size_mb": 10.889,
+      "source": {
+        "checkpoint": "runs/E2_full_seed22_splitV3/checkpoints/model_best.pth.tar",
+        "sha256": "aa6c26b8cc853e84ab7aa400170214ed325beef365e105f487bfed294e893801",
+        "weights": "raw",
+        "epoch": 38
+      }
+    },
+    {
+      "decode": {
+        "median_ms": 3.8450490101240575,
+        "p95_ms": 6.003688683267683,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.8929365216754377,
+        "p95_ms": 4.2034765065182,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 20.02091601025313,
+        "p95_ms": 20.109170040814206,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.013189972378313541,
+        "p95_ms": 0.01475306926295161,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 26.76245552720502,
+        "p95_ms": 30.333116016117856,
+        "n": 120
+      },
+      "peak_rss_mb": 895.4453125,
+      "model": "E2_full_seed22_splitV3",
+      "variant": "int8_dynamic",
+      "threads": 4,
+      "model_size_mb": 10.889,
+      "source": {
+        "checkpoint": "runs/E2_full_seed22_splitV3/checkpoints/model_best.pth.tar",
+        "sha256": "aa6c26b8cc853e84ab7aa400170214ed325beef365e105f487bfed294e893801",
+        "weights": "raw",
+        "epoch": 38
+      }
+    }
+  ],
+  "note": "server CPU, not a phone; weights random for arch-only exports (latency independent of weights)"
+}

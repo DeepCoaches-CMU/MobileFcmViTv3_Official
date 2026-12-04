@@ -1,0 +1,804 @@
+{
+  "host": "babel-m5-28",
+  "cpu": "AMD EPYC 9354 32-Core Processor",
+  "python": "3.13.15",
+  "backend": "onnxruntime CPUExecutionProvider",
+  "images": "datasets/BUSI_split_v3/validation",
+  "n_images": 40,
+  "repeats": 3,
+  "results": [
+    {
+      "decode": {
+        "median_ms": 4.061317071318626,
+        "p95_ms": 6.528467126190662,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.862753812223673,
+        "p95_ms": 4.137829644605517,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 29.553824104368687,
+        "p95_ms": 29.61527369916439,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.02326071262359619,
+        "p95_ms": 0.025756843388080597,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 36.502130795270205,
+        "p95_ms": 40.261750062927604,
+        "n": 120
+      },
+      "peak_rss_mb": 892.21875,
+      "model": "legacy_fcm",
+      "variant": "fp32",
+      "threads": 1,
+      "model_size_mb": 14.903,
+      "source": "arch_only:legacy_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 4.2437901720404625,
+        "p95_ms": 6.654361076653003,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.211645409464836,
+        "p95_ms": 4.608255764469504,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 35.5224534869194,
+        "p95_ms": 38.143586507067084,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.02179061993956566,
+        "p95_ms": 0.03355671651661395,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 43.017014395445585,
+        "p95_ms": 48.40977503918111,
+        "n": 120
+      },
+      "peak_rss_mb": 891.5078125,
+      "model": "legacy_fcm",
+      "variant": "fp32",
+      "threads": 4,
+      "model_size_mb": 14.903,
+      "source": "arch_only:legacy_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.9564459584653378,
+        "p95_ms": 6.131312577053904,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.931530587375164,
+        "p95_ms": 4.184875776991248,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 38.211825769394636,
+        "p95_ms": 38.3097015786916,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.02996111288666725,
+        "p95_ms": 0.03597061149775982,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 45.165032148361206,
+        "p95_ms": 48.956176079809666,
+        "n": 120
+      },
+      "peak_rss_mb": 920.80859375,
+      "model": "legacy_fcm",
+      "variant": "fp16",
+      "threads": 1,
+      "model_size_mb": 7.597,
+      "source": "arch_only:legacy_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.977966494858265,
+        "p95_ms": 6.5486769657582045,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.195070195943117,
+        "p95_ms": 4.5371603686362505,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 48.00059134140611,
+        "p95_ms": 51.63320871070027,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.030341558158397675,
+        "p95_ms": 0.03514811396598816,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 54.82986196875572,
+        "p95_ms": 60.79168147407472,
+        "n": 120
+      },
+      "peak_rss_mb": 919.34765625,
+      "model": "legacy_fcm",
+      "variant": "fp16",
+      "threads": 4,
+      "model_size_mb": 7.597,
+      "source": "arch_only:legacy_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.9236159063875675,
+        "p95_ms": 6.6056018229573965,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.9869666323065758,
+        "p95_ms": 4.28389641456306,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 88.94244860857725,
+        "p95_ms": 89.19283612631261,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.04077563062310219,
+        "p95_ms": 0.044940970838069916,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 96.00438829511404,
+        "p95_ms": 99.98970525339246,
+        "n": 120
+      },
+      "peak_rss_mb": 884.79296875,
+      "model": "legacy_fcm",
+      "variant": "int8_dynamic",
+      "threads": 1,
+      "model_size_mb": 4.07,
+      "source": "arch_only:legacy_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.994971513748169,
+        "p95_ms": 6.9098915439099065,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.142933826893568,
+        "p95_ms": 4.420851077884436,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 75.44400030747056,
+        "p95_ms": 76.0782022960484,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.0345306470990181,
+        "p95_ms": 0.03684232942759991,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 82.94017054140568,
+        "p95_ms": 86.73223690129817,
+        "n": 120
+      },
+      "peak_rss_mb": 885.13671875,
+      "model": "legacy_fcm",
+      "variant": "int8_dynamic",
+      "threads": 4,
+      "model_size_mb": 4.07,
+      "source": "arch_only:legacy_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.851839806884527,
+        "p95_ms": 6.1413126066327095,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.9768403619527817,
+        "p95_ms": 4.233496217057109,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 31.858101952821016,
+        "p95_ms": 32.4257368221879,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.019575003534555435,
+        "p95_ms": 0.02871858887374401,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 38.991212379187346,
+        "p95_ms": 42.31135956943035,
+        "n": 120
+      },
+      "peak_rss_mb": 904.19921875,
+      "model": "official_fcm",
+      "variant": "fp32",
+      "threads": 1,
+      "model_size_mb": 19.399,
+      "source": "arch_only:official_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.856934607028961,
+        "p95_ms": 6.2485769391059875,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.096948377788067,
+        "p95_ms": 4.450279613956809,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 34.43974116817117,
+        "p95_ms": 34.7576844971627,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.017019454389810562,
+        "p95_ms": 0.026026228442788124,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 41.3926444016397,
+        "p95_ms": 45.06310843862593,
+        "n": 120
+      },
+      "peak_rss_mb": 904.2890625,
+      "model": "official_fcm",
+      "variant": "fp32",
+      "threads": 4,
+      "model_size_mb": 19.399,
+      "source": "arch_only:official_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.9028343744575977,
+        "p95_ms": 6.211065081879497,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.9652705416083336,
+        "p95_ms": 4.274953017011285,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 40.86330579593778,
+        "p95_ms": 41.21018620207906,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.021921005100011826,
+        "p95_ms": 0.02789543941617012,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 47.86266339942813,
+        "p95_ms": 51.595648005604744,
+        "n": 120
+      },
+      "peak_rss_mb": 913.6484375,
+      "model": "official_fcm",
+      "variant": "fp16",
+      "threads": 1,
+      "model_size_mb": 9.845,
+      "source": "arch_only:official_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.8193538784980774,
+        "p95_ms": 6.21809046715498,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.966805826872587,
+        "p95_ms": 4.247802961617708,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 41.10730020329356,
+        "p95_ms": 48.51470375433564,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.028780661523342133,
+        "p95_ms": 0.0331150833517313,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 49.54298958182335,
+        "p95_ms": 57.8946812544018,
+        "n": 120
+      },
+      "peak_rss_mb": 918.97265625,
+      "model": "official_fcm",
+      "variant": "fp16",
+      "threads": 4,
+      "model_size_mb": 9.845,
+      "source": "arch_only:official_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.966305870562792,
+        "p95_ms": 6.361435167491436,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.0513666570186615,
+        "p95_ms": 4.300217656418681,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 99.20550463721156,
+        "p95_ms": 101.07900789007545,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.02691522240638733,
+        "p95_ms": 0.030560465529561043,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 107.05205053091049,
+        "p95_ms": 111.07860063202679,
+        "n": 120
+      },
+      "peak_rss_mb": 886.63671875,
+      "model": "official_fcm",
+      "variant": "int8_dynamic",
+      "threads": 1,
+      "model_size_mb": 5.195,
+      "source": "arch_only:official_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.8920799270272255,
+        "p95_ms": 6.1660525389015675,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.2388041727244854,
+        "p95_ms": 4.565455531701446,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 75.72795962914824,
+        "p95_ms": 76.42300114966929,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.034845899790525436,
+        "p95_ms": 0.03806394524872303,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 82.64122623950243,
+        "p95_ms": 86.82769821025431,
+        "n": 120
+      },
+      "peak_rss_mb": 883.9140625,
+      "model": "official_fcm",
+      "variant": "int8_dynamic",
+      "threads": 4,
+      "model_size_mb": 5.195,
+      "source": "arch_only:official_fcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.8595288060605526,
+        "p95_ms": 6.144540850073099,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.941675018519163,
+        "p95_ms": 4.183381190523505,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 31.72380570322275,
+        "p95_ms": 31.897284789010882,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.01966021955013275,
+        "p95_ms": 0.028105545789003372,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 38.629872258752584,
+        "p95_ms": 42.16229761950672,
+        "n": 120
+      },
+      "peak_rss_mb": 902.05078125,
+      "model": "official_nofcm",
+      "variant": "fp32",
+      "threads": 1,
+      "model_size_mb": 19.259,
+      "source": "arch_only:official_nofcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.880599047988653,
+        "p95_ms": 6.274930667132139,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.1492039561271667,
+        "p95_ms": 4.412588570266962,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 33.56217918917537,
+        "p95_ms": 33.96499343216419,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.018915627151727676,
+        "p95_ms": 0.028814608231186867,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 40.648038033396006,
+        "p95_ms": 44.38111959025264,
+        "n": 120
+      },
+      "peak_rss_mb": 906.6015625,
+      "model": "official_nofcm",
+      "variant": "fp32",
+      "threads": 4,
+      "model_size_mb": 19.259,
+      "source": "arch_only:official_nofcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.9295698516070843,
+        "p95_ms": 6.287099933251738,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.926739864051342,
+        "p95_ms": 4.235998168587685,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 40.42773926630616,
+        "p95_ms": 40.57162110693753,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.02993037924170494,
+        "p95_ms": 0.03436412662267685,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 47.41561133414507,
+        "p95_ms": 51.1832813732326,
+        "n": 120
+      },
+      "peak_rss_mb": 910.96875,
+      "model": "official_nofcm",
+      "variant": "fp16",
+      "threads": 1,
+      "model_size_mb": 9.77,
+      "source": "arch_only:official_nofcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.905764315277338,
+        "p95_ms": 6.340560270473361,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.163219429552555,
+        "p95_ms": 4.400517139583826,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 48.24452428147197,
+        "p95_ms": 51.58336707390845,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.029515475034713745,
+        "p95_ms": 0.03399848937988281,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 57.00204847380519,
+        "p95_ms": 61.557479156181216,
+        "n": 120
+      },
+      "peak_rss_mb": 917.34765625,
+      "model": "official_nofcm",
+      "variant": "fp16",
+      "threads": 4,
+      "model_size_mb": 9.77,
+      "source": "arch_only:official_nofcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.967470955103636,
+        "p95_ms": 6.580481166020036,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.0471864156425,
+        "p95_ms": 4.344804445281625,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 98.69057685136795,
+        "p95_ms": 98.92485355958343,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.030020717531442642,
+        "p95_ms": 0.03437870182096958,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 105.75200011953712,
+        "p95_ms": 110.24110801517963,
+        "n": 120
+      },
+      "peak_rss_mb": 887.625,
+      "model": "official_nofcm",
+      "variant": "int8_dynamic",
+      "threads": 1,
+      "model_size_mb": 5.152,
+      "source": "arch_only:official_nofcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.8944403640925884,
+        "p95_ms": 6.506306957453488,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.1233527697622776,
+        "p95_ms": 4.526995215564966,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 83.26029917225242,
+        "p95_ms": 84.6974479034543,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.036005862057209015,
+        "p95_ms": 0.03994349390268326,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 90.33388737589121,
+        "p95_ms": 95.28452642261982,
+        "n": 120
+      },
+      "peak_rss_mb": 886.33984375,
+      "model": "official_nofcm",
+      "variant": "int8_dynamic",
+      "threads": 4,
+      "model_size_mb": 5.152,
+      "source": "arch_only:official_nofcm (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.7552318535745144,
+        "p95_ms": 6.055727135390043,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.794808242470026,
+        "p95_ms": 4.042741376906633,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 5.024697165936232,
+        "p95_ms": 5.060331895947456,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.01139054074883461,
+        "p95_ms": 0.013035628944635391,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 11.57758105546236,
+        "p95_ms": 15.170375583693385,
+        "n": 120
+      },
+      "peak_rss_mb": 878.76953125,
+      "model": "mnv3",
+      "variant": "fp32",
+      "threads": 1,
+      "model_size_mb": 16.761,
+      "source": "arch_only:mnv3 (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.778157290071249,
+        "p95_ms": 6.081918533891439,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.971129957586527,
+        "p95_ms": 4.516151128336787,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 3.633286338299513,
+        "p95_ms": 3.7452828139066696,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.008890405297279358,
+        "p95_ms": 0.015420466661453247,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 10.410163551568985,
+        "p95_ms": 14.238259149715304,
+        "n": 120
+      },
+      "peak_rss_mb": 880.953125,
+      "model": "mnv3",
+      "variant": "fp32",
+      "threads": 4,
+      "model_size_mb": 16.761,
+      "source": "arch_only:mnv3 (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.807838074862957,
+        "p95_ms": 6.217091530561447,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.882503904402256,
+        "p95_ms": 4.1314996778965,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 12.19571614637971,
+        "p95_ms": 12.618524674326181,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.01390976831316948,
+        "p95_ms": 0.021577533334493637,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 19.122246652841568,
+        "p95_ms": 22.787997173145413,
+        "n": 120
+      },
+      "peak_rss_mb": 881.69140625,
+      "model": "mnv3",
+      "variant": "fp16",
+      "threads": 1,
+      "model_size_mb": 8.415,
+      "source": "arch_only:mnv3 (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.8236589170992374,
+        "p95_ms": 6.164018111303449,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.155263140797615,
+        "p95_ms": 4.452528897672892,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 4.326190799474716,
+        "p95_ms": 4.368288069963455,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.011295545846223831,
+        "p95_ms": 0.013122940436005592,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 11.26471208408475,
+        "p95_ms": 14.881628472357988,
+        "n": 120
+      },
+      "peak_rss_mb": 880.68359375,
+      "model": "mnv3",
+      "variant": "fp16",
+      "threads": 4,
+      "model_size_mb": 8.415,
+      "source": "arch_only:mnv3 (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.8668792694807053,
+        "p95_ms": 6.26052408479154,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 2.865223214030266,
+        "p95_ms": 4.131623590365052,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 43.46952307969332,
+        "p95_ms": 43.592960853129625,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.024159904569387436,
+        "p95_ms": 0.027579674497246742,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 50.2351657487452,
+        "p95_ms": 53.885023621842265,
+        "n": 120
+      },
+      "peak_rss_mb": 872.9375,
+      "model": "mnv3",
+      "variant": "int8_dynamic",
+      "threads": 1,
+      "model_size_mb": 4.373,
+      "source": "arch_only:mnv3 (random weights)"
+    },
+    {
+      "decode": {
+        "median_ms": 3.8533890619874,
+        "p95_ms": 6.226370483636856,
+        "n": 120
+      },
+      "preprocess": {
+        "median_ms": 3.1097116880118847,
+        "p95_ms": 4.444371676072478,
+        "n": 120
+      },
+      "inference": {
+        "median_ms": 42.17069270089269,
+        "p95_ms": 42.46298666112125,
+        "n": 120
+      },
+      "postprocess": {
+        "median_ms": 0.023395754396915436,
+        "p95_ms": 0.026821624487638474,
+        "n": 120
+      },
+      "end_to_end": {
+        "median_ms": 49.29598653689027,
+        "p95_ms": 52.80450354330242,
+        "n": 120
+      },
+      "peak_rss_mb": 871.8203125,
+      "model": "mnv3",
+      "variant": "int8_dynamic",
+      "threads": 4,
+      "model_size_mb": 4.373,
+      "source": "arch_only:mnv3 (random weights)"
+    }
+  ],
+  "note": "server CPU, not a phone; weights random for arch-only exports (latency independent of weights)"
+}
