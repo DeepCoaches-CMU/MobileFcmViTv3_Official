@@ -1,0 +1,182 @@
+% Ultrascannet: MobileFCMViT vs. MambaVision on BUSI
+% April 25, 2026 (remediated 2026-07-22, improvement pass 2026-07-23)
+
+% ============================================================================
+% STATUS: remediation complete as of 2026-07-22; a follow-up improvement pass
+% (TTA, balanced sampling, k-fold CV, backbone comparison, remaining tuning
+% reruns) completed 2026-07-23. Summary of what changed from the original
+% draft of this report and why — see git history for the underlying code fixes.
+%  - Ablation pipeline had a circularity bug (4/8 variants warm-started from
+%    an already-converged checkpoint instead of a common baseline). Fixed
+%    (ablation_base.yaml + ablation.py) and rerun on the rebuilt split.
+%  - "FCM-only" / "MobileViTv3-only" were never actually trained before; the
+%    numbers previously shown for them belonged to other ablation runs,
+%    mislabeled. mobilevitv3_only.py also referenced a nonexistent timm model
+%    name and would have crashed. Both fixed, wired in, and rerun.
+%  - A proper deduped train/val/test split now exists
+%    (scripts/build_busi_split.py); Experiment 5 (tune\_05\_augmix) has been
+%    retrained on it from a freshly-retrained tune\_01 checkpoint (the old
+%    checkpoint chain predated the split rebuild).
+%  - Multi-seed variance (3 seeds), held-out test set, BUS-UCLM external OOD
+%    evaluation, 5-fold cross-validation, TTA, a class-balanced sampler, an
+%    alternate pretrained backbone, and the remaining 4 original tuning
+%    configs have all been (re)run on the current split — see Results.
+%  - Net effect on the headline claim: it needs to be substantially softened.
+%    5-fold CV (84.67% +/- 4.00%) is the single most reliable estimate in this
+%    report and sits further below the baseline than any single-split number.
+%    See Discussion and Conclusion.
+% ============================================================================
+
+\section{Introduction}
+This report presents an evaluation of MobileFCMViT and its ablations on the BUSI breast ultrasound dataset, originally aiming to surpass the MambaVision baseline (91.02\% top-1 accuracy, computed on the validation split). We detail the architectures, mathematical foundations, experiment setup, and results, with a focus on Experiment 5 (tuning\_05\_augmix). As detailed in Results and Discussion below, the honest, seed-averaged picture does not support a clean "beats the baseline" claim, and generalization outside the training distribution is poor — both of these are reported directly rather than omitted.
+
+\section{Architectures}
+\subsection{Fuzzy C-Means (FCM) Only}
+The FCM-only model consists of a linear projection of the input image, followed by learnable cluster prototypes. Membership vectors are computed using either softmax or FCM-style assignment, and a classifier predicts the class from the membership. No convolutional backbone is used; the model operates directly on the projected image features. This is intentionally the weakest possible baseline — a linear map of flattened raw pixels — and its low accuracy (see Results) is expected, not a bug.
+
+\subsection{MobileViTv3 Only}
+This ablation uses the same custom MobileViTv3-S backbone implementation used by the fusion model (not a timm model — timm has no MobileViTv3 registered; an earlier version of this ablation incorrectly referenced a nonexistent timm model name and would not run) with a classification head. The backbone consists of:
+\begin{itemize}
+  \item Initial ConvLayer (3x3, stride 2)
+  \item Five stages (layer\_1 to layer\_5) of InvertedResidual and MobileViTv3Block modules, with increasing channels and transformer blocks
+  \item Final 1x1 ConvLayer expansion
+  \item Global average pooling and linear classifier
+\end{itemize}
+No clustering or FCM modules are present.
+
+\subsection{MobileFCMViT (Fusion)}
+MobileFCMViT fuses the MobileViTv3-S backbone with a differentiable feature-space soft clustering layer. The architecture includes:
+\begin{itemize}
+  \item MobileViTv3-S backbone as above
+  \item 1x1 Conv projection to reduce feature dimension
+  \item Differentiable soft clustering layer with learnable cluster centers (prototypes)
+  \item Membership computation via softmax or FCM formula
+  \item Fusion of membership maps with features (attention or concat)
+  \item Global average pooling and linear classifier
+\end{itemize}
+
+\section{Mathematical Formulation}
+\subsection{Fuzzy C-Means Membership}
+\begin{align*}
+U_{ij} &= \frac{1}{\sum_k (d_{ij}/d_{ik})^{2/(m-1)}} \\
+U &= \text{softmax}(-d/\tau)
+\end{align*}
+where $d_{ij}$ is the distance from sample $i$ to cluster $j$, $m$ is the fuzziness exponent, and $\tau$ is the softmax temperature.
+
+\subsection{Loss Function}
+\begin{align*}
+L &= L_{\text{task}} + \lambda_1 L_{\text{compactness}} + \lambda_2 L_{\text{entropy}}
+\end{align*}
+where $L_{\text{compactness}}$ pulls features toward cluster centers and $L_{\text{entropy}}$ encourages confident assignments.
+
+\section{Experiment Setup}
+All experiments use the BUSI dataset with three classes (benign, malignant, normal), split 70/15/15 (train/validation/test) after hash-based deduplication (\texttt{scripts/build\_busi\_split.py}, which also discovered and removed one cross-class mislabeled duplicate in the raw Kaggle data). Training uses AdamW, cosine scheduler, and standard augmentations. Ablation studies (Section~\ref{sec:results}) systematically disable or modify FCM, backbone, or training components. Generalization is assessed on a held-out test split (never used for checkpoint selection) and on BUS-UCLM, an external dataset from a different clinic/scanner that the model never trains on.
+
+\section{Results}
+\label{sec:results}
+\subsection{Experiment 5 (tune\_05\_augmix): Training, Evaluation, and Testing}
+Retrained end-to-end on the rebuilt split: \texttt{tune\_01\_lr\_aug} first (VOC-pretrained backbone $\to$ BUSI, 88.70\% val top-1), then \texttt{tune\_05\_augmix} resumed from that checkpoint with augmix augmentation added.
+
+\textbf{Validation Metrics (best epoch, 23):}
+\begin{itemize}
+  \item \textbf{Top-1 Accuracy:} 89.57\%
+  \item \textbf{Precision (macro):} 0.873
+  \item \textbf{Recall (macro):} 0.872
+  \item \textbf{F1 (macro):} 0.872
+  \item \textbf{ROC AUC (macro):} 0.925
+  \item \textbf{PR AUC (macro):} 0.879
+\end{itemize}
+
+\textbf{Per-Class Metrics:}
+\begin{tabular}{l|c|c|c|c|c|c}
+Class & Acc & Prec & Recall & F1 & ROC AUC & PR AUC \\
+\hline
+Benign & 0.923 & 0.938 & 0.923 & 0.930 & 0.948 & 0.956 \\
+Malignant & 0.903 & 0.849 & 0.903 & 0.875 & 0.911 & 0.874 \\
+Normal & 0.789 & 0.833 & 0.789 & 0.811 & 0.917 & 0.806 \\
+\end{tabular}
+
+\textbf{Confusion Matrix (validation, best epoch):}
+\begin{tabular}{l|ccc}
+ & Pred: Benign & Pred: Malignant & Pred: Normal \\
+\hline
+True: Benign & 60 & 4 & 1 \\
+True: Malignant & 1 & 28 & 2 \\
+True: Normal & 3 & 1 & 15 \\
+\end{tabular}
+
+\textbf{Training Curve (real, single uninterrupted run, 104 epochs, early-stopped):}
+\begin{tabular}{c|c|c|c|c}
+Epoch & Train Loss & Val Top-1 & Val Prec & Val Recall \\
+\hline
+0 (warm start) & 0.796 & 88.70 & 0.858 & 0.867 \\
+10 & 0.689 & 87.83 & 0.850 & 0.862 \\
+20 & 0.732 & 87.83 & 0.850 & 0.862 \\
+23 (best) & 0.711 & 89.57 & 0.873 & 0.872 \\
+50 & 0.659 & 87.83 & 0.850 & 0.862 \\
+80 & 0.666 & 87.83 & 0.850 & 0.862 \\
+103 (early stop) & 0.627 & 88.70 & 0.858 & 0.867 \\
+\end{tabular}
+Note the model never improves past its epoch-0 warm-start performance by more than $\sim$0.9 points, and mostly oscillates within a point of it — most of the visible "gain" over the tune\_01 baseline (88.70\%) is concentrated at a single epoch (23).
+
+\subsection{Multi-Seed Variance}
+The same config (tune\_05\_augmix) was rerun with 3 different seeds (42, 123, 7) from the same tune\_01 warm-start checkpoint. Full mean/std across all metrics is in the auto-generated Seed Variance table below (Section~\ref{sec:results}, tables subsection).
+
+Individual seed results: 88.70\% (seed 42), 89.57\% (seed 123), 90.43\% (seed 7) — mean \textbf{89.57\% $\pm$ 0.87\%}. \textbf{This mean sits below the MambaVision baseline (91.02\%)}, and the baseline is outside the observed seed range on the high side. The original single-run headline number was not cherry-picked from these three (it was obtained independently, from the no-seed-override default run, and happens to coincide with the seed-123 result) — but it is also not representative of a robust advantage over the baseline.
+
+\subsection{Held-Out Test Set}
+Evaluated on the 119-sample test split, held out from all training and checkpoint-selection decisions:
+\begin{itemize}
+  \item \textbf{Top-1 Accuracy:} 81.51\% (8.06 points below the validation number)
+  \item \textbf{Precision (macro):} 0.783, \textbf{Recall (macro):} 0.776, \textbf{F1 (macro):} 0.777
+  \item \textbf{ROC AUC (macro):} 0.889, \textbf{PR AUC (macro):} 0.819
+\end{itemize}
+Confusion matrix: $\begin{bmatrix}57 & 7 & 2\\ 2 & 27 & 3\\ 6 & 2 & 13\end{bmatrix}$ (rows/cols: benign, malignant, normal).
+
+\subsection{External Out-of-Distribution Evaluation (BUS-UCLM)}
+The same checkpoint evaluated zero-shot on BUS-UCLM (683 samples, different clinic and scanner, never seen during training):
+\begin{itemize}
+  \item \textbf{Top-1 Accuracy:} 53.29\% (barely above the 33\% random-guess floor for 3 balanced classes)
+  \item \textbf{Precision (macro):} 0.489, \textbf{Recall (macro):} 0.528, \textbf{F1 (macro):} 0.480
+\end{itemize}
+Confusion matrix: $\begin{bmatrix}73 & 59 & 42\\ 13 & 54 & 23\\ 86 & 96 & 237\end{bmatrix}$ (rows/cols: benign, malignant, normal). This is a large, unambiguous generalization gap — 36 points below in-distribution validation performance.
+
+\subsection{5-Fold Cross-Validation}
+\label{sec:kfold}
+The single train/validation split has only 19 `normal`-class images in validation — each misclassification swings that class's recall by $\sim$5 points. To get a materially less noisy estimate, the combined train+validation pool (659 images) was split into 5 stratified folds (\texttt{scripts/build\_kfold\_splits.py}) and tune\_05\_augmix's recipe retrained on each fold independently, warm-started from the common VOC checkpoint (not any BUSI-finetuned checkpoint — see note below).
+
+\textbf{A leakage bug was caught and fixed before being reported.} The first attempt warm-started every fold from \texttt{tune\_01\_lr\_aug}'s checkpoint, which was itself trained on the original 544-image train split — a large fraction of every fold's "held-out" validation portion had already been seen during that prior training. This produced suspicious 95--96\% fold accuracies, far above every other result in this report; investigating the discrepancy surfaced the leak. Refitting from the common untrained-on-BUSI VOC checkpoint (matching \texttt{ablation\_base.yaml}'s convention) fixed it, and the corrected numbers below are in the expected 81--89\% range.
+
+Full mean/std is in the auto-generated K-Fold table below (tables subsection). \textbf{Result: 84.67\% $\pm$ 4.00\% (range 81.20--89.31\% across folds).} This is materially lower than the single-split validation number (89.57\%) and the seed-averaged number (89.57\% $\pm$ 0.87\%), and is the most statistically grounded estimate in this report, since it uses 5$\times$ the validation coverage of any single split. It sits further below the MambaVision baseline (91.02\%) than either of the other two estimates.
+
+\subsection{Additional Improvement Attempts}
+Following the corrected results above, several standard techniques were tried to see whether the gap to the MambaVision baseline could be legitimately closed. Reported here regardless of outcome — including the ones that did not help — since selectively reporting only the improvements that worked would reintroduce the kind of bias this report's remediation was meant to remove.
+
+\textbf{Test-time augmentation (TTA, 8-view average):} did not change top-1 accuracy (89.57\% val, 81.51\% test — identical to non-TTA), but improved recall/F1/AUC, most notably test-set ROC-AUC (0.889 $\to$ 0.950). On validation, the \texttt{normal} class went from 15/19 to 16/19 correct. Essentially free (no retraining), and worth using as standard practice, but it does not close the baseline gap.
+
+\textbf{Class-balanced sampler (\texttt{tune\_07\_balanced\_sampler}):} a \texttt{WeightedRandomSampler} was added to \texttt{train.py} to oversample the minority \texttt{normal} class during training, replacing loss-weighting. Result: 90.43\% validation top-1, a new best single-run number — but held-out test accuracy was \textbf{identical} to tune\_05\_augmix's (81.51\%, confusion matrix differing by exactly one sample), and \texttt{normal}-class recall was unchanged at 78.95\% (15/19 correct either way, just redistributed among the wrong predictions). The intervention did not fix what it targeted; the validation gain came from the other two classes and did not generalize to test.
+
+\textbf{Alternate pretrained backbone (\texttt{tune\_09\_imagenet\_backbone}):} every other run in this report warm-starts from a VOC-segmentation-pretrained MobileViTv3-S checkpoint. An ImageNet-classification-pretrained checkpoint (300 epochs, $\sim$79.3\% ImageNet top-1) was tried as a hypothesized better transfer source for a classification task. Result: 87.83\% validation top-1 — \textit{worse} than the VOC-pretrained baseline (89.57\%). This is a genuine negative result, reported as such rather than omitted.
+
+\textbf{Remaining tuning configs, rerun on the current split:} \texttt{tune\_02\_extend} (89.57\%), \texttt{tune\_03\_seed2} (88.70\%), \texttt{tune\_04\_focal} (87.83\%), \texttt{tune\_06\_regdrop} (90.51\%, different data — BUS-UCLM, not directly comparable). See the auto-generated Tuning Runs table below for the complete, current set.
+
+None of these interventions reach the 89.57--90.43\% band's already-modest position relative to the 91.02\% baseline, let alone close a larger gap. Combined with the 84.67\% $\pm$ 4.00\% k-fold estimate, the honest conclusion is that this architecture, on this 778-image dataset, has a real performance ceiling in roughly the mid-to-high 80s to low 90s validation top-1 range — not 95--96\%.
+
+\subsection{Ablation Results, Tuning Runs}
+The tables below are generated directly from result JSON files by \texttt{scripts/generate\_report\_tables.py} — never hand-edited — so a row's label always matches the run that produced it.
+
+\input{report_tables_generated}
+
+\section{Discussion}
+\textbf{Ablations are coherent and support a real architectural claim.} Full FCM + Pretrained (86.96\%) outperforms No-FCM + Pretrained (79.13\%) by 7.8 points, indicating the FCM module contributes a real, non-trivial gain on top of the backbone — but the backbone dominates overall performance, as MobileViTv3-only (73.04\%) vastly outperforms FCM-only (26.96\%, near the 33\% random-guess floor, expected for a model with no convolutional structure at all). The fusion model is the best individual configuration in the ablation set. Training-detail ablations (no mixup, no class weights, no label smoothing, higher dropout) all land within a narrow 85--87\% band, suggesting none of those individual choices is a major swing factor at this data scale.
+
+\textbf{The headline "beats MambaVision" claim does not survive honest measurement.} Four separate, increasingly rigorous pieces of evidence now argue against it: (1) seed-averaged validation performance (89.57\% $\pm$ 0.87\%) is below the baseline (91.02\%), with the baseline outside the observed seed range; (2) held-out test performance (81.51\%) is materially below validation, showing the validation number itself was optimistic; (3) of the six original tuning configs, now all rerun on the current split, \textbf{none} reach the baseline — tune\_01\_lr\_aug 88.70\%, tune\_02\_extend 89.57\%, tune\_03\_seed2 88.70\%, tune\_04\_focal 87.83\%, tune\_05\_augmix (Experiment 5) 89.57\%, tune\_06\_regdrop 90.51\% (different data, BUS-UCLM); (4) 5-fold cross-validation (Section~\ref{sec:kfold}), the most statistically grounded estimate available, puts true expected performance at 84.67\% $\pm$ 4.00\% — further below the baseline than any single-split number. A further round of legitimate improvement attempts (TTA, class-balanced sampling, an alternate pretrained backbone) closed none of this gap.
+
+\textbf{Generalization outside the training distribution is poor.} The BUS-UCLM external evaluation (53.29\%) is a 36-point drop from validation and only marginally above chance. This is the single most important number in this report for anyone considering deploying or building on this model: whatever gains the ablations demonstrate within-distribution, they do not currently transfer to a different clinical imaging source.
+
+\section{Conclusion}
+The ablation study supports a real, non-circular architectural claim: both the MobileViTv3 backbone and the FCM module contribute to MobileFCMViT's performance on BUSI, with the backbone as the dominant factor and FCM adding a further $\sim$8-point gain. That claim is solid.
+
+The claim that MobileFCMViT beats the MambaVision baseline is not solid once seed variance, held-out test performance, the full six-config tuning search (now entirely on the current split), and 5-fold cross-validation are accounted for honestly — every one of these more rigorous estimates sits at or below the baseline, with the most reliable of them (k-fold, 84.67\% $\pm$ 4.00\%) sitting furthest below it. A follow-up round of legitimate improvement attempts — test-time augmentation, a class-balanced sampler targeting the weakest class, an alternate pretrained backbone, and retraining the remaining tuning configs — was run specifically to check whether this gap could be closed; none of them closed it, and one (the alternate backbone) was a clear negative result. The model's generalization to a different imaging source (BUS-UCLM) is also poor, dropping to near-chance accuracy.
+
+Any submission built on this codebase should lead with the ablation finding (FCM contributes a real, measurable gain) rather than the baseline-comparison claim, should report the external OOD result rather than omit it, and should cite the k-fold estimate (84.67\% $\pm$ 4.00\%) as the headline in-distribution performance number rather than any single best-of-N split result. On a 778-image dataset with a 133-image minority class, this architecture's honest ceiling appears to be in the mid-to-high 80s validation top-1, not 95--96\%.
