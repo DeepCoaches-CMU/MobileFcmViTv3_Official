@@ -1,0 +1,10 @@
+# Protocol v2 arms (pre-specified 2026-12-04, before any v2 training).
+# Each arm = protocol/v2/base_v2.yaml + these overrides. Grouped 5-fold CV (folds of
+# v3 train+val; the v3 test set is NOT used), seeds 11/22/33 per fold = 15 runs per arm.
+# RUN_ID: <arm>_fold<k>_seed<NN>_splitV3, under runs_v2/.
+folds: [0, 1, 2, 3, 4]
+seeds: [11, 22, 33]
+arms:
+  V2_full:   {fcm_fix_init: true}                              # corrected FCM (zero-init gate survives)
+  V2_const:  {fcm_fix_init: true, fcm_const_membership: true}  # same parameters, uniform 1/K map (no spatial info)
+  V2_nofcm:  {use_fcm: false}                                  # matched no-FCM control

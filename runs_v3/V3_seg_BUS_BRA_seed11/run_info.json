@@ -1,0 +1,87 @@
+{
+ "host": "babel-n9-28",
+ "gpu": "NVIDIA L40S",
+ "slurm_job": "11390232",
+ "git_commit": "e85f36c78dd97a9cd48dd17f720069de8c6962a1",
+ "cfg": {
+  "model": "mobilefcmvitv3_s",
+  "num_classes": 3,
+  "backbone": "official",
+  "pretrained_weights": "baseline/Models/MobileViTv3-v1/results_classification/mobilevitv3_S_e300_7930/checkpoint_ema_best.pt",
+  "input_norm": "none",
+  "manifest": "data/v3_manifest.csv",
+  "manifest_sha256": "44ea76958c71ed266e2299140400d256d319114c9a71b5ab68c69cb2adae65a5",
+  "splits": "data/v3_splits.json",
+  "splits_sha256": "cf38f638dbcafe8c2dffa92eab04830a3edd3154e88fec73f41a0bc3237cc64c",
+  "use_fcm": false,
+  "fcm_k": 3,
+  "fcm_proj_dim": 32,
+  "tau": 1.0,
+  "fcm_m": 2.0,
+  "membership": "softmax",
+  "normalize_feat": true,
+  "fusion_type": "attention",
+  "lambda_clust": 0.1,
+  "lambda_entropy": 0.0,
+  "lambda_div": 0.0,
+  "lambda_mask": 0.5,
+  "dropout": 0.2,
+  "attn_dropout": 0.0,
+  "ffn_dropout": 0.0,
+  "batch_size": 32,
+  "lr": 0.0001,
+  "warmup_lr": 1e-07,
+  "min_lr": 1e-07,
+  "warmup_epochs": 5,
+  "weight_decay": 0.02,
+  "opt_eps": 1e-08,
+  "opt_betas": [
+   0.9,
+   0.999
+  ],
+  "clip_grad": 5.0,
+  "color_jitter": 0.4,
+  "hflip": 0.5,
+  "vflip": 0.3,
+  "scale": [
+   0.08,
+   1.0
+  ],
+  "ratio": [
+   0.75,
+   1.3333333333333333
+  ],
+  "mixup": 0.2,
+  "cutmix": 0.2,
+  "mixup_prob": 0.3,
+  "mixup_switch_prob": 0.5,
+  "smoothing": 0.1,
+  "amp": true,
+  "workers": 8,
+  "epochs": 60,
+  "deterministic": true,
+  "aux_seg_head": true,
+  "seed": 11,
+  "arm": "V3_seg",
+  "held_out_site": "BUS_BRA"
+ },
+ "n": {
+  "source_train": 1457,
+  "source_val": 243,
+  "target_calib": 370,
+  "target_eval": 1505
+ },
+ "train_class_counts": [
+  643,
+  332,
+  482
+ ],
+ "class_weights": [
+  0.7553136340072576,
+  1.46285140562249,
+  1.0076071922544951
+ ],
+ "torch": "2.13.0+cu129",
+ "restart": 0,
+ "started": "2026-12-04T14:17:58"
+}

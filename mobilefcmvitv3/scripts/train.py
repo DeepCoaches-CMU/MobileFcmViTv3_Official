@@ -163,6 +163,9 @@ def build_model(cfg):
         ffn_dropout=cfg.get('ffn_dropout', 0.0),
         cfg=cfg.get('backbone', None),          # None/'legacy' (default) | 'official'
         use_fcm=cfg.get('use_fcm', True),       # False = matched no-FCM control
+        fcm_fix_init=cfg.get('fcm_fix_init', False),                  # protocol v2
+        fcm_const_membership=cfg.get('fcm_const_membership', False),  # protocol v2 control
+        aux_seg_head=cfg.get('aux_seg_head', False),                  # protocol v3 control
     )
 
 
@@ -324,6 +327,13 @@ def main():
     torch.cuda.manual_seed_all(seed)
     np.random.seed(seed)
     torch.backends.cudnn.benchmark = False
+    if cfg.get('deterministic', False):
+        # Protocol v2 (P4.3 finding): deterministic kernels. The Slurm script must export
+        # CUBLAS_WORKSPACE_CONFIG=:4096:8 before CUDA initialises. warn_only keeps ops
+        # without a deterministic implementation running (they are logged).
+        os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+        torch.backends.cudnn.deterministic = True
+        torch.use_deterministic_algorithms(True, warn_only=True)
     data_dir = args.data_dir or cfg.get('data_dir', 'datasets/BUSI_split')
 
     # Dirs
@@ -698,6 +708,7 @@ def main():
             'best_key': list(best_key) if best_key is not None else None,
             'best_epoch': best_epoch,
             'epochs_no_improve': epochs_no_improve,
+            'cfg': cfg,   # lets predict.py score the final weights (protocol v2: --weights raw)
         }, ckpt_dir / 'last.pth.tar')
 
         if patience > 0 and epochs_no_improve >= patience:

@@ -65,8 +65,10 @@ The novelty claims ("no prior work …") are dropped.
 | No arm comparison on BUSI test has a CI excluding 0 | table3 |
 | Imbalance handling: no contrast significant. The balanced sampler with weighted CE has the highest malignant sensitivity (82.0 ± 5.6) at similar macro-F1. | table5 |
 | External: macro-F1 47.0 ± 6.6, malignant sensitivity 21.1 ± 15.4 (E2_full) | table6 |
-| Validation-to-test drop of 8–12 pp for every arm, so validation numbers are optimistic | audit/P2/REPORT.md |
+| Validation-to-test drop of 4.9–12.1 pp macro-F1 (E2_full 11.2), so validation numbers are optimistic | audit/P2/REPORT.md |
 | FCM gate ≈ 0.50 (SD < 0.006); replacing membership maps by their mean changes 0/115 predictions in 10/10 models | audit/P2.2 |
+| v2 (init fixed): CV Δ macro-F1 +2.1 [−0.5, +4.8]; mechanism check fails 15/15; external Δ malignant sensitivity −29.0 [−40.9, −18.1] | table8, table9, audit/P2_v2 |
+| v3 multi-site LOSO (4 hospitals): AUC on unseen hospitals 72–76 (BUSI held out: 90); mask-guided FCM Δ AUC −0.2 [−2.3, +1.9], mechanism 0/12; specificity 25–50 % at 90 % sensitivity | table10–12, audit/P2_v3 |
 | FP16 = FP32 on validation (0 discordant); MatMul-only INT8: 1 discordant of 115; full INT8: 43 % accuracy | audit/P3.3 |
 | Server CPU end-to-end 38.9 ms (FP32, 1 thread); [PENDING P3.2] on <named phone> | table7 |
 
@@ -82,8 +84,13 @@ The novelty claims ("no prior work …") are dropped.
 - **Prior test exposure.** The v3 test images were part of the training and validation data of
   earlier, retired experiments, and the base recipe was tuned in those experiments. Protocol-v1
   models were trained only on v3 train, but recipe-level selection effects cannot be excluded.
-- **FCM branch was non-functional** in all trained models because of an initialisation bug. The
-  idea of clustering-guided attention is therefore **untested**, not refuted.
+- **FCM branch was non-functional** in all v1 models because of an initialisation bug. A
+  pre-registered re-run with the init fixed (protocol v2, `audit/P2_v2/REPORT.md`) did not change
+  this: the learned centers collapse to one axis and the gate still ignores the cluster maps
+  (0/15 models pass the mechanism check). The primary CV difference is +2.1 pp macro-F1
+  [−0.5, +4.8], which a uniform-map control reproduces. Clustering-guided attention was not
+  achieved with this design and recipe. That is a finding about this module, not a refutation of
+  the general idea.
 - **Phone latency.** [PENDING P3.2: measured on <device>, Android <ver>; thermal throttling and
   low-end devices not evaluated.] Emulator results are not used.
 - **Ground truth.** BUSI labels and masks have documented errors (2023 *Data in Brief* letter).
@@ -95,6 +102,7 @@ The novelty claims ("no prior work …") are dropped.
 
 1. Title and framing. "MobileFCMViTv3: …" now presents a module that did not work. Options:
    (a) reframe as a rigorous re-evaluation or negative-result paper;
-   (b) run protocol v2 with the corrected FCM before resubmitting (see the hand-off note).
+   (b) ~~run protocol v2 with the corrected FCM~~: **done 2026-12-04, negative** (see
+   `audit/P2_v2/REPORT.md`). Option (a) is now the only framing the evidence supports.
 2. Which deployment variant to report (FP16 recommended on size; decide after P3.2).
 3. Resolve the 8 unverifiable references (P4.2).

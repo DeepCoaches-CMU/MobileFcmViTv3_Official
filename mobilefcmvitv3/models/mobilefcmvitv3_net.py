@@ -106,6 +106,9 @@ class MobileFCMViTv3(nn.Module):
         ffn_dropout: float = 0.0,
         cfg: dict = None,
         use_fcm: bool = True,
+        fcm_fix_init: bool = False,
+        fcm_const_membership: bool = False,
+        aux_seg_head: bool = False,
     ):
         super().__init__()
         if isinstance(cfg, str):
@@ -116,6 +119,18 @@ class MobileFCMViTv3(nn.Module):
         # and fusion modules do not exist, and forward() feeds features straight
         # to the classifier.
         self.use_fcm = use_fcm
+        # Protocol v2 (opt-in; defaults reproduce v1 exactly):
+        #  fcm_fix_init: re-apply the zero init of fcm_fusion.proj AFTER _init_weights(),
+        #    which otherwise overwrites it with Kaiming (bug found in P2.2).
+        #  fcm_const_membership: control arm; the fusion receives a uniform 1/K map instead
+        #    of the soft cluster map (same parameters, no spatial information).
+        self.fcm_const_membership = fcm_const_membership
+        # Protocol v3 (opt-in; defaults add no parameters and change nothing):
+        #  aux_seg_head: 1x1 conv lesion head on the final features (control arm for mask
+        #    supervision without FCM). Output kept in self.last_seg_logit; unused by the classifier.
+        #  self.last_membership always holds the latest soft cluster map (for the mask loss).
+        self.last_membership = None
+        self.last_seg_logit = None
 
         # ── Backbone (names match cvnets checkpoint) ──────────────────────────
         self.conv_1 = ConvLayer(in_chans, 16, kernel_size=3, stride=2, padding=1)
@@ -150,8 +165,15 @@ class MobileFCMViTv3(nn.Module):
             nn.Dropout(p=dropout),
             nn.Linear(exp_ch, num_classes),
         )
+        self.seg_head = nn.Conv2d(exp_ch, 1, kernel_size=1) if aux_seg_head else None
 
         self._init_weights()
+        if use_fcm and fcm_fix_init and hasattr(self.fcm_fusion, 'proj'):
+            nn.init.zeros_(self.fcm_fusion.proj.weight)
+            nn.init.zeros_(self.fcm_fusion.proj.bias)
+        if self.seg_head is not None:      # v3: start at logit 0 (BCE ln 2), like the zero-init gate
+            nn.init.zeros_(self.seg_head.weight)
+            nn.init.zeros_(self.seg_head.bias)
         set_bn_eps(self, self._bn_eps)
 
     def _build_fcm(self, exp_ch, clust_ch, fcm_k, fcm_proj_dim, tau, fcm_m,
@@ -243,11 +265,16 @@ class MobileFCMViTv3(nn.Module):
         x = self.layer_4(x)
         x = self.layer_5(x)
         features = self.conv_1x1_exp(x)                    # (B, 640, h, w)
+        if self.seg_head is not None:
+            self.last_seg_logit = self.seg_head(features)  # (B, 1, h, w)
         if not self.use_fcm:
             return self.classifier(features), None, None
 
         proj = self.fcm_proj(features)                     # (B, proj_dim, h, w)
         membership, c_loss, e_loss = self.clustering(proj) # (B, K, h, w)
+        self.last_membership = membership                  # before the const-control replacement
+        if self.fcm_const_membership:
+            membership = torch.full_like(membership, 1.0 / membership.shape[1])
 
         if membership.shape[-2:] != features.shape[-2:]:
             membership = F.interpolate(membership, size=features.shape[-2:],

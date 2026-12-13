@@ -1,0 +1,16 @@
+\begin{table}[t]
+\centering
+\caption{Malignancy AUC on each held-out site (mean $\pm$ SD over seeds/models). BUSI-only models cannot be held out on BUSI.}
+\label{tab:table11_v3_auc_per_site}
+\resizebox{\linewidth}{!}{\begin{tabular}{lcccc}
+\toprule
+Arm & BUSI & BUS\_UCLM & BUS\_BRA & BrEaST \\
+\midrule
+V3\_nofcm (no FCM) & 90.3 $\pm$ 0.1 & 72.6 $\pm$ 0.8 & 75.1 $\pm$ 2.0 & 76.4 $\pm$ 3.1 \\
+V3\_seg (mask head, no FCM) & 89.3 $\pm$ 0.7 & 74.4 $\pm$ 3.6 & 76.5 $\pm$ 1.4 & 74.1 $\pm$ 2.5 \\
+V3\_fcm (FCM + diversity) & 89.0 $\pm$ 0.9 & 71.3 $\pm$ 4.5 & 74.1 $\pm$ 1.1 & 74.9 $\pm$ 1.6 \\
+V3\_mgfcm (mask-guided FCM) & 89.1 $\pm$ 0.7 & 75.1 $\pm$ 2.8 & 74.4 $\pm$ 1.5 & 75.1 $\pm$ 1.6 \\
+BUSI-only v2 models (15) & n/a & 73.9 $\pm$ 3.8 & 73.9 $\pm$ 2.5 & 72.5 $\pm$ 3.8 \\
+\bottomrule
+\end{tabular}}
+\end{table}

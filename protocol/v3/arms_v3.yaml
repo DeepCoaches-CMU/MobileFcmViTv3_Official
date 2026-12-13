@@ -1,0 +1,15 @@
+# Protocol v3 arms. Loss weights are fixed a priori (not tuned); see Protocol_v3.md §3.
+arms:
+  V3_nofcm:                 # strategy 1 alone: multi-site training, no FCM
+    use_fcm: false
+  V3_seg:                   # control: lesion-mask supervision through a plain 1x1 head, no FCM
+    use_fcm: false
+    aux_seg_head: true
+    lambda_mask: 0.5
+  V3_fcm:                   # FCM with the v2 init fix + center-diversity loss, no mask supervision
+    fcm_fix_init: true
+    lambda_div: 0.1
+  V3_mgfcm:                 # strategy 3: mask-guided FCM (U_0 aligned to the lesion mask) + diversity
+    fcm_fix_init: true
+    lambda_div: 0.1
+    lambda_mask: 0.5

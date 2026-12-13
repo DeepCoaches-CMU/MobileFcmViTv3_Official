@@ -77,9 +77,22 @@ The class mix also differs (61 % normal). CIs resample the 38 patients, so they 
 
 ## Validation vs test gap
 
-Every arm loses about 8–12 pp of macro-F1 from validation (where checkpoints were selected) to
-test, e.g. E2_full 85.7 → 74.5. Validation numbers are therefore optimistic by construction, and
-only test, CV and external numbers may be reported as performance.
+Every arm loses macro-F1 from validation, where checkpoints were selected, to test. The mean drop
+per arm is 4.9 to 12.1 pp (e.g. E2_full 85.7 → 74.5):
+
+| arm | drop (pp) |
+|---|---|
+| E2_full | 11.2 |
+| E2_nofcm | 10.9 |
+| E2_full_ent | 9.8 |
+| E0_legacy | 12.1 |
+| E1_mnv3 | 8.8 |
+| E4_nat_ce | 4.9 |
+| E4_bal_ce | 9.0 |
+| E4_bal_wce | 9.8 |
+
+Figure: `paper_assets/fig_val_test_gap.png`. Validation numbers are therefore optimistic by
+construction. Only test, CV and external numbers may be reported as performance.
 
 ## What can now be claimed (input to P4.4)
 
