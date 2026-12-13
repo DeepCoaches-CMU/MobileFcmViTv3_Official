@@ -48,8 +48,8 @@ def write(name, md, tex):
 
 def table(name, caption, header, rows):
     md = f'**{caption}**\n\n| ' + ' | '.join(header) + ' |\n|' + '---|' * len(header) + '\n'
-    md += '\n'.join('| ' + ' | '.join(r) + ' |' for r in rows)
-    esc = lambda s: s.replace('%', r'\%').replace('±', r'$\pm$').replace('Δ', r'$\Delta$').replace('_', r'\_')
+    md += '\n'.join('| ' + ' | '.join(c.replace('|', r'\|') for c in r) + ' |' for r in rows)
+    esc = lambda s: s.replace('|', r'$|$').replace('%', r'\%').replace('±', r'$\pm$').replace('Δ', r'$\Delta$').replace('_', r'\_')
     tex = ('\\begin{table}[t]\n\\centering\n\\caption{' + esc(caption) + '}\n\\label{tab:' + name + '}\n'
            '\\resizebox{\\linewidth}{!}{\\begin{tabular}{l' + 'c' * (len(header) - 1) + '}\n\\toprule\n'
            + ' & '.join(esc(h) for h in header) + ' \\\\\n\\midrule\n'
@@ -346,6 +346,50 @@ def main():
         ax.set_title('Leave-one-site-out: AUC on the unseen hospital (mean ± SD over seeds)', fontsize=9)
         fig.tight_layout(), fig.savefig(OUT / 'fig_v3_auc_per_site.png', dpi=200), plt.close(fig)
 
+    # Protocol v4 (context suppression x distillation, fresh external sites): tables 13-14 and forest figure
+    v4 = ROOT / 'results/protocol_v4/results.json'
+    if v4.exists():
+        d4 = j(v4)
+        V4UNITS = {'S_base|full': 'student, full image', 'S_ctx|ctx': 'ctx-trained student, ctx inference',
+                   'S_kd|full': 'distilled student, full image', 'S_kd_ctx|ctx': 'distilled + ctx, ctx inference',
+                   'S_ctx|full': 'ctx-trained student, full image', 'S_base|ctx': 'student, ctx inference only',
+                   'T_convnext|full': 'ConvNeXt-B teacher'}
+        K4 = [('auc', 'Malig. AUC'), ('sens_site', 'Sens. @site thr.'), ('spec_site', 'Spec. @site thr.'),
+              ('ppv_site', 'PPV @site thr.'), ('f1_site', 'Malig. F1 @site thr.'), ('ece_cal', 'ECE (cal.)')]
+        ci4 = lambda v: f"{100 * v['mean']:.1f} [{100 * v['ci95'][0]:.1f}, {100 * v['ci95'][1]:.1f}]"
+        dci4 = lambda v: (f"{100 * v['mean']:+.1f} [{100 * v['ci'][0]:+.1f}, {100 * v['ci'][1]:+.1f}]"
+                          + (' *' if v['ci'][0] > 0 or v['ci'][1] < 0 else ''))
+        for setting, name, cap in (
+                ('fresh', 'table13_v4_fresh', 'Protocol v4 on the fresh external sites BUDIAT and TUHD (never used for '
+                 'any earlier decision). Models trained on BUSI, BUS-UCLM, BUS-BRA and BrEaST; 3 seeds. Values are the '
+                 'mean over the 2 sites of the mean over seeds, on 80 % of each site\'s patients [two-level bootstrap '
+                 'CI]. Co-primary comparisons P1 and P2 use 97.5 % CIs (Bonferroni), all others 95 %. ctx = context '
+                 'outside the model\'s own lesion map suppressed. * = CI excludes 0.'),
+                ('loso', 'table14_v4_loso', 'Protocol v4, leave-one-site-out replication over the 4 training sites '
+                 '(sites re-used from v3 and S2: secondary, no decision). Same layout as the fresh-site table, '
+                 '95 % CIs. * = CI excludes 0.')):
+            d = d4[setting]
+            rows = [[f'{u} ({V4UNITS[u]})'] + [ci4(d['units'][u][k]) for k, _ in K4] for u in V4UNITS if u in d['units']]
+            rows += [[f"Δ {c['a']} − {c['b']}" + (' (co-primary)' if 'PRIMARY' in c['role'] and setting == 'fresh' else '')]
+                     + [dci4(c['diff'][k]) for k, _ in K4] for c in d['comparisons']]
+            table(name, cap, ['Unit / comparison'] + [h for _, h in K4], rows)
+
+        fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), sharey=True)
+        for ax, setting, title in ((axes[0], 'fresh', 'Fresh sites (BUDIAT, TUHD): primary'),
+                                   (axes[1], 'loso', 'Leave-one-site-out: secondary')):
+            comps = d4[setting]['comparisons']
+            for y, c in enumerate(comps):
+                v = c['diff']['auc']
+                prim = 'PRIMARY' in c['role'] and setting == 'fresh'
+                ax.errorbar(100 * v['mean'], y, xerr=[[100 * (v['mean'] - v['ci'][0])], [100 * (v['ci'][1] - v['mean'])]],
+                            fmt='o', ms=4, capsize=2, color='C3' if prim else 'C0')
+            ax.axvline(0, color='grey', lw=0.8, ls='--')
+            ax.set_yticks(range(len(comps)), [f"{c['a']} − {c['b']}" for c in comps], fontsize=7)
+            ax.set_xlabel('Δ malignancy AUC (percentage points)', fontsize=8), ax.set_title(title, fontsize=9)
+        axes[0].invert_yaxis()
+        fig.suptitle('Protocol v4: paired differences (red = co-primary, 97.5 % CI; blue = secondary, 95 % CI)', fontsize=9)
+        fig.tight_layout(), fig.savefig(OUT / 'fig_v4_forest.png', dpi=200), plt.close(fig)
+
     # Data-audit figures (P0.5/P1.1), copied as-is
     for src in ('audit/P0.5/figures/near_dup_cross_class_1.png', 'audit/P0.5/figures/near_dup_same_class_h4to6.png',
                 'audit/P1.1/figures/residual_cross_partition_pairs.png'):
@@ -356,7 +400,9 @@ def main():
         '# Provenance\n\nGenerated by `scripts/make_paper_assets.py`. Inputs: `data/BUSI_split_v3.json`, '
         f'{len(inputs)} JSON files under `results/protocol_v1/`, per-epoch logs under `runs/`, '
         '`audit/P3.1/profile_server_cpu.json`, `audit/P3.3/profile_server_cpu.json`, `audit/P2.2/figures/`; '
-        'v2: `results/protocol_v2/{cv,external}/results.json`, `audit/P2.2_v2/fcm_behaviour.json`.\n')
+        'v2: `results/protocol_v2/{cv,external}/results.json`, `audit/P2.2_v2/fcm_behaviour.json`; '
+        'v3: `results/protocol_v3/results.json`, `results/protocol_v3_ref/results.json`; '
+        'v4: `results/protocol_v4/results.json`.\n')
     print('\n'.join(sorted(os.listdir(OUT))))
 
 

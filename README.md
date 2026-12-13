@@ -2,6 +2,23 @@
 
 **UltraScanNet** is a research codebase for MobileFCMViTv3, a lightweight, high-performance deep learning model for breast ultrasound image classification. The model combines the MobileViTv3 backbone with a differentiable feature-space Fuzzy C-Means (FCM) clustering module, designed to improve classification of challenging malignant cases in the BUSI dataset.
 
+## Current status of the findings (2026-12-13)
+
+The original claims were re-tested under pre-registered, hash-locked protocols. Read these
+before using any number from earlier versions of this repository:
+
+- **FCM module:** no detectable benefit in any protocol (v1, v2 with corrected init, v3
+  mask-guided). The learned clusters collapse, and the gate ignores them.
+- **Generalization:** on unseen hospitals the model ranks at AUC 72–76 (v3 leave-one-site-out) and
+  83 on two fresh external sites (v4). It relies partly on site-specific context outside the
+  lesion (S2 audit).
+- **Mitigations (v4, fresh sites):** context suppression with the model's own lesion map is
+  harmful (Δ AUC −8.6 [−13.3, −3.9]); distillation from a ConvNeXt-Base teacher gives no
+  detectable benefit (−1.2 [−4.0, +0.9]).
+- **Reports:** `audit/P2/`, `audit/P2_v2/`, `audit/P2_v3/`, `audit/S2/`, `audit/P2_v4/`; revised
+  claims in `audit/P4.4/REVISED_CLAIMS.md`; writing pack in `paper_assets/README.md`.
+- **Reproduction:** `REPRODUCE.md` (environment, data sources with checksums, every command).
+
 ## Key Features
 - **MobileViTv3 Backbone:** Efficient vision transformer architecture for mobile and edge deployment.
 - **Differentiable FCM Clustering:** Integrates feature-space fuzzy clustering for improved representation and decision boundaries, especially for hard malignant/benign cases.

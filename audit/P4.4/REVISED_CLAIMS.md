@@ -91,6 +91,15 @@ The novelty claims ("no prior work …") are dropped.
   [−0.5, +4.8], which a uniform-map control reproduces. Clustering-guided attention was not
   achieved with this design and recipe. That is a finding about this module, not a refutation of
   the general idea.
+- **Generalization to new hospitals** (protocols v3, S2, v4). On unseen hospitals in
+  leave-one-site-out, the model ranks at AUC 72–76, and at 90 % malignant sensitivity specificity
+  is only 25–50 % (`audit/P2_v3/REPORT.md`). The models use site-specific information outside
+  the lesion (`audit/S2/REPORT.md`). Two pre-registered fixes failed on fresh external sites
+  (`audit/P2_v4/REPORT.md`):
+  - context suppression with the model's own lesion map: Δ AUC −8.6 [−13.3, −3.9], i.e. harmful;
+  - distillation from a ConvNeXt-Base teacher: −1.2 [−4.0, +0.9].
+- **BUS-CoT licence.** The fresh v4 sites come from BUS-CoT, whose licence field is empty. Its
+  terms must be confirmed with the authors before publication.
 - **Phone latency.** [PENDING P3.2: measured on <device>, Android <ver>; thermal throttling and
   low-end devices not evaluated.] Emulator results are not used.
 - **Ground truth.** BUSI labels and masks have documented errors (2023 *Data in Brief* letter).

@@ -217,6 +217,42 @@ Numbers: `results/s2_shortcut/SUMMARY.md`. Figure: `fig_s2_conditions_examples.p
 - **Colour overlays** in BUS-UCLM: 14–23 % of lesion images vs 0.2 % of normal images, a data-level
   shortcut risk.
 
+## 7d. Protocol v4: context suppression × distillation, on fresh external sites
+
+Report: `audit/P2_v4/REPORT.md`. Pre-registration: `protocol/v4/Protocol_v4.md` (locked
+2026-12-04 17:15). Operational deviations D1–D3: `protocol/v4/DEVIATIONS.md` (disk and node
+failures; no change to code, configs or analysis). Numbers: `results/protocol_v4/SUMMARY.md`.
+Tables: `table13_v4_fresh`, `table14_v4_loso`. Figure: `fig_v4_forest.png`.
+
+- **Question:** do two fixes for the S2 shortcut problem help on hospitals never used before?
+  - H1, context suppression: classify only the region inside the model's own lesion map
+    (trained with GT-mask suppression, p = 0.5).
+  - H2, distillation: ConvNeXt-Base (ImageNet-22k, 88 M parameters) teacher → mobile student
+    (α 0.5, T 2).
+- **Data:** trained on the 4 v3 sites. Fresh test sites BUDIAT (162 images, 54 malignant; UDIAT
+  "Dataset B", Spain) and TUHD (472 images, 277 malignant), both from BUS-CoT (figshare
+  10.6084/m9.figshare.29036876). Patient-split 20 % calibration / 80 % evaluation. No exact or
+  near-duplicate of any training image (minimum dHash distance 59 of 256 bits).
+- **Design:** 5 arms (teacher, S_base, S_ctx, S_kd, S_kd_ctx) × 5 folds (ALL + 4 LOSO) × 3
+  seeds = 75 runs, 60 fixed epochs, final raw weights.
+- **Co-primary results (fresh sites, malignant AUC, 97.5 % CI):**
+  - P1, context suppression: **−8.6 [−13.3, −3.9]**. Not supported; significantly worse.
+  - P2, distillation: **−1.2 [−4.0, +0.9]**. No detectable benefit.
+  - Same direction at both fresh sites and in the LOSO replication.
+- **Secondary facts to report:**
+  - The harm comes from suppression at inference: S_base\|ctx −7.2; a ctx-trained model scored on
+    full images −0.6 [−3.5, +2.6].
+  - The lesion map finds no lesion in 20–35 % of fresh images.
+  - Teacher vs student: +1.9 [−1.7, +5.4] on fresh sites, +6.7 [+4.2, +9.5] on LOSO. KD does not
+    close the LOSO gap (−0.9).
+  - Plain student on fresh sites: AUC 82.9 [78.0, 87.5]; at ≈ 90 % sensitivity, specificity
+    42.3 %; ECE ≈ 14 %.
+- **How to state it:** the S2 lesion-only observation did not replicate on fresh data. Models do
+  use site-specific context (S2), but removing context with the model's own lesion map makes
+  generalization worse. Do not claim either mitigation works.
+- **Before publication:** confirm BUS-CoT's licence with its authors (the figshare licence field is
+  empty); check TUHD's origin in the BUS-CoT paper.
+
 ## 8. Results: external (BUS-UCLM)
 
 - `table6_external`, `fig_confusion_external.png`.
@@ -243,6 +279,12 @@ Numbers: `results/s2_shortcut/SUMMARY.md`. Figure: `fig_s2_conditions_examples.p
 - v2 runs use deterministic kernels; the smoke test gave bit-identical weights on the same GPU type.
   The 45 runs used 5 GPU types (L40S, A6000, L40, A100 80GB, RTX 6000 Ada), about 5.4 GPU-hours
   (Slurm array 11389068). Bitwise identity is guaranteed only within one GPU type.
+- v3, S2 and v4 were each pre-registered and hash-locked (`protocol/*/LOCK.sha256`) before any
+  full-length run. Every run's predictions, logs and metadata are in `runs_v2/`, `runs_v3/`,
+  `runs_v3_ref/` and `runs_v4/`; manifests rebuild byte-for-byte from the public downloads
+  (`REPRODUCE.md` §6–§9).
+- v4: 39 of 75 runs were resumed from checkpoints after disk failures (`protocol/v4/DEVIATIONS.md`);
+  resumed runs are not bit-identical to uninterrupted ones.
 
 ## 11. Limitations (facts to cover)
 

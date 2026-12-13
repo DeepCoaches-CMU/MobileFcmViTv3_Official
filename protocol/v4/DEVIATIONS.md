@@ -39,3 +39,20 @@
     asserts that its own teacher wrote DONE, so a missing teacher fails loudly.
 - **Effect on the analysis:** none. The locked code, configs and task files are unchanged
   (LOCK verified).
+
+## D3 (2026-12-13): shared /data volume full on 2026-12-04; unfinished runs resumed
+
+- **What happened:** after D2, the shared `/data` volume filled up again. All 15 teacher runs (job
+  11392583, plus re-run 11392776) and 30 of the 60 students (job 11392777) failed while writing
+  checkpoints ("iostream error", "open file failed", Errno 512). The 30 distillation students
+  (S_kd, S_kd_ctx) then failed their pre-registered check that their teacher had finished. 15
+  students (S_base, S_ctx) finished normally, and they are kept unchanged.
+- **Actions (2026-12-13, with 181 GB free on `/data`):**
+  - Deleted 25 partial `.tmp` checkpoint files.
+  - Checked all 28 remaining `last.pth.tar` files for zip integrity; none was corrupt.
+  - Resubmitted the 15 teachers as job 11502214 and the 45 unfinished students as job 11502215
+    (afterany:11502214). Runs with a checkpoint resume through the locked resume logic, exactly as after
+    a preemption; the 32 runs without one start from scratch. `--exclude=babel-m5-32` is kept.
+- **Effect on the analysis:** none planned. Code, configs and task files are unchanged (LOCK
+  verified). Resumed runs are not bit-identical to uninterrupted ones, the same limitation already
+  reported for preemption resumes.
