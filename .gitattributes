@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Data, prediction and manifest CSVs are stored byte-for-byte (CRLF kept): their sha256 is
+# recorded in protocol LOCK files and checked by the training scripts.
+*.csv -text
