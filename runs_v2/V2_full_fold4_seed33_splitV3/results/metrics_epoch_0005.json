@@ -1,0 +1,114 @@
+{
+  "epoch": 5,
+  "train_loss": 1.0075471624732018,
+  "train_task_loss": 0.9486237429082394,
+  "train_clust_loss": 0.5892341323196888,
+  "train_entropy_loss": 0.3480636905878782,
+  "val_loss": 0.90478515625,
+  "val_top1": 53.125,
+  "val_precision": 0.6257,
+  "val_recall": 0.6598,
+  "val_f1": 0.5333,
+  "val_roc_auc": 0.8603,
+  "val_pr_auc": 0.7686,
+  "params_M": 4.84,
+  "flops_G": 1.335,
+  "inference_ms": 5.361,
+  "accuracy": 53.125,
+  "precision_macro": 0.6257,
+  "recall_macro": 0.6598,
+  "f1_macro": 0.5333,
+  "f1_macro_mean": 0.5281,
+  "f1_macro_ci_low": 0.4473,
+  "f1_macro_ci_high": 0.6102,
+  "roc_auc_macro": 0.8603,
+  "pr_auc_macro": 0.7686,
+  "per_class": {
+    "benign": {
+      "accuracy": 0.3056,
+      "precision": 1.0,
+      "recall": 0.3056,
+      "f1": 0.4681,
+      "f1_mean": 0.4626,
+      "f1_ci_low": 0.344,
+      "f1_ci_high": 0.5862,
+      "roc_auc": 0.8956,
+      "pr_auc": 0.9106,
+      "recall_mean": 0.3031,
+      "recall_ci_low": 0.2077,
+      "recall_ci_high": 0.4147,
+      "auc_mean": 0.8948,
+      "auc_ci_low": 0.8419,
+      "auc_ci_high": 0.9436,
+      "sens_at_90spec": {
+        "sensitivity@90%spec": 0.8056,
+        "achieved_spec": 0.8929,
+        "threshold": 0.2764
+      },
+      "support": 72
+    },
+    "malignant": {
+      "accuracy": 0.7647,
+      "precision": 0.52,
+      "recall": 0.7647,
+      "f1": 0.619,
+      "f1_mean": 0.6162,
+      "f1_ci_low": 0.4938,
+      "f1_ci_high": 0.7256,
+      "roc_auc": 0.8066,
+      "pr_auc": 0.7126,
+      "recall_mean": 0.7669,
+      "recall_ci_low": 0.6249,
+      "recall_ci_high": 0.907,
+      "auc_mean": 0.8047,
+      "auc_ci_low": 0.7086,
+      "auc_ci_high": 0.8989,
+      "sens_at_90spec": {
+        "sensitivity@90%spec": 0.5882,
+        "achieved_spec": 0.883,
+        "threshold": 0.52
+      },
+      "support": 34
+    },
+    "normal": {
+      "accuracy": 0.9091,
+      "precision": 0.3571,
+      "recall": 0.9091,
+      "f1": 0.5128,
+      "f1_mean": 0.5054,
+      "f1_ci_low": 0.3876,
+      "f1_ci_high": 0.6354,
+      "roc_auc": 0.8786,
+      "pr_auc": 0.6827,
+      "recall_mean": 0.9135,
+      "recall_ci_low": 0.7997,
+      "recall_ci_high": 1.0,
+      "auc_mean": 0.8782,
+      "auc_ci_low": 0.8087,
+      "auc_ci_high": 0.9446,
+      "sens_at_90spec": {
+        "sensitivity@90%spec": 0.5,
+        "achieved_spec": 0.9528,
+        "threshold": 0.5979
+      },
+      "support": 22
+    }
+  },
+  "confusion_matrix": [
+    [
+      22,
+      22,
+      28
+    ],
+    [
+      0,
+      26,
+      8
+    ],
+    [
+      0,
+      2,
+      20
+    ]
+  ]
+}

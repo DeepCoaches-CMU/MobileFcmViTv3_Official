@@ -1,0 +1,152 @@
+diff --git a/.gitignore b/.gitignore
+index c956a66..351e3d7 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -5,6 +5,8 @@ slurm_scripts/*
+ !slurm_scripts/profile_p31.slurm
+ !slurm_scripts/profile_p33.slurm
+ !slurm_scripts/repro_p43.slurm
++!slurm_scripts/protocol_v2.slurm
++!slurm_scripts/smoke_v2.slurm
+ 
+ # ── Tuning run outputs (configs tracked, outputs not) ──────────────────────
+ tuning/*/checkpoints/
+@@ -134,3 +136,6 @@ runs_repro/*/checkpoints/
+ deploy/android/.idea/
+ deploy/android/*.iml
+ runs_repro/
++runs_v2/*/checkpoints/
++runs_v2_smoke/
++runs_v2_smoke_b/
+diff --git a/mobilefcmvitv3/models/mobilefcmvitv3_net.py b/mobilefcmvitv3/models/mobilefcmvitv3_net.py
+index 3ea8944..379f089 100644
+--- a/mobilefcmvitv3/models/mobilefcmvitv3_net.py
++++ b/mobilefcmvitv3/models/mobilefcmvitv3_net.py
+@@ -106,6 +106,8 @@ class MobileFCMViTv3(nn.Module):
+         ffn_dropout: float = 0.0,
+         cfg: dict = None,
+         use_fcm: bool = True,
++        fcm_fix_init: bool = False,
++        fcm_const_membership: bool = False,
+     ):
+         super().__init__()
+         if isinstance(cfg, str):
+@@ -116,6 +118,12 @@ class MobileFCMViTv3(nn.Module):
+         # and fusion modules do not exist, and forward() feeds features straight
+         # to the classifier.
+         self.use_fcm = use_fcm
++        # Protocol v2 (opt-in; defaults reproduce v1 exactly):
++        #  fcm_fix_init: re-apply the zero init of fcm_fusion.proj AFTER _init_weights(),
++        #    which otherwise overwrites it with Kaiming (bug found in P2.2).
++        #  fcm_const_membership: control arm; the fusion receives a uniform 1/K map instead
++        #    of the soft cluster map (same parameters, no spatial information).
++        self.fcm_const_membership = fcm_const_membership
+ 
+         # ── Backbone (names match cvnets checkpoint) ──────────────────────────
+         self.conv_1 = ConvLayer(in_chans, 16, kernel_size=3, stride=2, padding=1)
+@@ -152,6 +160,9 @@ class MobileFCMViTv3(nn.Module):
+         )
+ 
+         self._init_weights()
++        if use_fcm and fcm_fix_init and hasattr(self.fcm_fusion, 'proj'):
++            nn.init.zeros_(self.fcm_fusion.proj.weight)
++            nn.init.zeros_(self.fcm_fusion.proj.bias)
+         set_bn_eps(self, self._bn_eps)
+ 
+     def _build_fcm(self, exp_ch, clust_ch, fcm_k, fcm_proj_dim, tau, fcm_m,
+@@ -248,6 +259,8 @@ class MobileFCMViTv3(nn.Module):
+ 
+         proj = self.fcm_proj(features)                     # (B, proj_dim, h, w)
+         membership, c_loss, e_loss = self.clustering(proj) # (B, K, h, w)
++        if self.fcm_const_membership:
++            membership = torch.full_like(membership, 1.0 / membership.shape[1])
+ 
+         if membership.shape[-2:] != features.shape[-2:]:
+             membership = F.interpolate(membership, size=features.shape[-2:],
+diff --git a/mobilefcmvitv3/scripts/train.py b/mobilefcmvitv3/scripts/train.py
+index 5bb7309..a5eedb1 100644
+--- a/mobilefcmvitv3/scripts/train.py
++++ b/mobilefcmvitv3/scripts/train.py
+@@ -163,6 +163,8 @@ def build_model(cfg):
+         ffn_dropout=cfg.get('ffn_dropout', 0.0),
+         cfg=cfg.get('backbone', None),          # None/'legacy' (default) | 'official'
+         use_fcm=cfg.get('use_fcm', True),       # False = matched no-FCM control
++        fcm_fix_init=cfg.get('fcm_fix_init', False),                  # protocol v2
++        fcm_const_membership=cfg.get('fcm_const_membership', False),  # protocol v2 control
+     )
+ 
+ 
+@@ -324,6 +326,13 @@ def main():
+     torch.cuda.manual_seed_all(seed)
+     np.random.seed(seed)
+     torch.backends.cudnn.benchmark = False
++    if cfg.get('deterministic', False):
++        # Protocol v2 (P4.3 finding): deterministic kernels. The Slurm script must export
++        # CUBLAS_WORKSPACE_CONFIG=:4096:8 before CUDA initialises. warn_only keeps ops
++        # without a deterministic implementation running (they are logged).
++        os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
++        torch.backends.cudnn.deterministic = True
++        torch.use_deterministic_algorithms(True, warn_only=True)
+     data_dir = args.data_dir or cfg.get('data_dir', 'datasets/BUSI_split')
+ 
+     # Dirs
+@@ -698,6 +707,7 @@ def main():
+             'best_key': list(best_key) if best_key is not None else None,
+             'best_epoch': best_epoch,
+             'epochs_no_improve': epochs_no_improve,
++            'cfg': cfg,   # lets predict.py score the final weights (protocol v2: --weights raw)
+         }, ckpt_dir / 'last.pth.tar')
+ 
+         if patience > 0 and epochs_no_improve >= patience:
+diff --git a/scripts/analyze_fcm.py b/scripts/analyze_fcm.py
+index 68314bf..cce2e9f 100644
+--- a/scripts/analyze_fcm.py
++++ b/scripts/analyze_fcm.py
+@@ -45,10 +45,13 @@ def macro_f1(y, p, k):
+     return float(np.mean(f))
+ 
+ 
++CKPT, WEIGHTS = 'model_best.pth.tar', None    # protocol v2: --ckpt last.pth.tar --weights raw
++
++
+ def load(run):
+-    ck = torch.load(os.path.join(run, 'checkpoints/model_best.pth.tar'), map_location='cpu', weights_only=False)
++    ck = torch.load(os.path.join(run, 'checkpoints', CKPT), map_location='cpu', weights_only=False)
+     cfg = ck['cfg']
+-    which = ck.get('selected_weights', 'raw')
++    which = WEIGHTS or ck.get('selected_weights', 'raw')
+     sd = ck['ema_state_dict'] if which == 'ema' else ck['state_dict']
+     m = build_model(cfg)
+     m.load_state_dict({k.replace('module.', ''): v for k, v in sd.items()}, strict=True)
+@@ -57,6 +60,8 @@ def load(run):
+ 
+ @torch.no_grad()
+ def analyse(run, data_dir, fig_dir, n_fig=6):
++    if data_dir == 'FOLD':     # protocol v2: each run is scored on its own fold's held-out images
++        data_dir = 'datasets/BUSI_split_v3_kfold/fold' + run.split('_fold')[1].split('_')[0]
+     model, cfg, which = load(run)
+     if not getattr(model, 'use_fcm', True):
+         return None
+@@ -162,8 +167,12 @@ def main():
+     ap.add_argument('--runs', nargs='+', required=True)
+     ap.add_argument('--data_dir', default='datasets/BUSI_split_v3')
+     ap.add_argument('--out', default='audit/P2.2')
++    ap.add_argument('--ckpt', default='model_best.pth.tar', help='v2: last.pth.tar')
++    ap.add_argument('--weights', default=None, choices=[None, 'raw', 'ema'], help='v2: raw')
+     a = ap.parse_args()
+-    assert 'test' not in Path(a.data_dir).parts
++    global CKPT, WEIGHTS
++    CKPT, WEIGHTS = a.ckpt, a.weights
++    assert 'test' not in Path(a.data_dir).parts   # 'FOLD' = per-run fold directory (v2)
+     fig_dir = os.path.join(a.out, 'figures')
+     os.makedirs(fig_dir, exist_ok=True)
+     torch.backends.cudnn.benchmark = False
+@@ -177,7 +186,7 @@ def main():
+             print(json.dumps({k: v for k, v in res.items() if not isinstance(v, (list, dict))}))
+     arms = {}
+     for res in per_run:
+-        arms.setdefault(res['run'].split('_seed')[0], []).append(res)
++        arms.setdefault(res['run'].split('_fold')[0].split('_seed')[0], []).append(res)
+     summary = {}
+     keys = ['center_cosine_offdiag_mean', 'membership_norm_entropy_mean', 'membership_max_mean',
+             'membership_within_image_spatial_std', 'gate_within_image_spatial_std', 'gate_across_image_std',

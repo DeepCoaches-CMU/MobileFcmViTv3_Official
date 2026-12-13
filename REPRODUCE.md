@@ -116,6 +116,22 @@ sbatch slurm_scripts/smoke_v2.slurm             # 2-epoch smoke + determinism re
 sbatch slurm_scripts/fcm_probe_v2.slurm         # mechanism check -> audit/P2.2_v2/
 python scripts/protocol_v2_results.py           # -> results/protocol_v2/{cv,external}/
 ```
+**Exact v2 code.** Two shared files changed after the v2 lock (for v3), and the locked versions
+were never committed on their own, so `protocol/v2/LOCK.sha256` fails on
+`mobilefcmvitv3/models/mobilefcmvitv3_net.py` and `mobilefcmvitv3/scripts/train.py` at later
+commits. Every v2 run saved the code it ran as a patch against commit `e85f36c`; the code part is
+identical in all 45 runs. To get the exact v2 code (checked 2026-12-13: both files then match the
+lock):
+```bash
+git worktree add ../v2_code e85f36c && cd ../v2_code
+git apply --include='mobilefcmvitv3/*' \
+    ../ultrascannet_reproduced/runs_v2/V2_const_fold0_seed11_splitV3/results/git_diff.patch
+grep ' mobilefcmvitv3/' ../ultrascannet_reproduced/protocol/v2/LOCK.sha256 | sha256sum -c   # the two code files
+```
+The other v2 locked files (protocol, configs, task file, scripts) verify at the current commit:
+`grep -v '^#' protocol/v2/LOCK.sha256 | grep -v ' mobilefcmvitv3/' | sha256sum -c`.
+Each v2 run's `results/` folder also holds its `run_info*.json`, per-epoch metrics and
+`git_diff*.patch`.
 
 ## 8. Protocol v3 (multi-site LOSO) and strategy 2 (shortcut audit)
 

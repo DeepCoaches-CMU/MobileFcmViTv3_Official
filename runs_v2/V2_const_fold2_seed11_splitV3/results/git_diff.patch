@@ -1,0 +1,273 @@
+diff --git a/.gitignore b/.gitignore
+index c956a66..351e3d7 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -5,6 +5,8 @@ slurm_scripts/*
+ !slurm_scripts/profile_p31.slurm
+ !slurm_scripts/profile_p33.slurm
+ !slurm_scripts/repro_p43.slurm
++!slurm_scripts/protocol_v2.slurm
++!slurm_scripts/smoke_v2.slurm
+ 
+ # ── Tuning run outputs (configs tracked, outputs not) ──────────────────────
+ tuning/*/checkpoints/
+@@ -134,3 +136,6 @@ runs_repro/*/checkpoints/
+ deploy/android/.idea/
+ deploy/android/*.iml
+ runs_repro/
++runs_v2/*/checkpoints/
++runs_v2_smoke/
++runs_v2_smoke_b/
+diff --git a/audit/P2/REPORT.md b/audit/P2/REPORT.md
+index c8f1f30..88adecd 100644
+--- a/audit/P2/REPORT.md
++++ b/audit/P2/REPORT.md
+@@ -77,9 +77,22 @@ The class mix also differs (61 % normal). CIs resample the 38 patients, so they
+ 
+ ## Validation vs test gap
+ 
+-Every arm loses about 8–12 pp of macro-F1 from validation (where checkpoints were selected) to
+-test, e.g. E2_full 85.7 → 74.5. Validation numbers are therefore optimistic by construction, and
+-only test, CV and external numbers may be reported as performance.
++Every arm loses macro-F1 from validation, where checkpoints were selected, to test. The mean drop
++per arm is 4.9 to 12.1 pp (e.g. E2_full 85.7 → 74.5):
++
++| arm | drop (pp) |
++|---|---|
++| E2_full | 11.2 |
++| E2_nofcm | 10.9 |
++| E2_full_ent | 9.8 |
++| E0_legacy | 12.1 |
++| E1_mnv3 | 8.8 |
++| E4_nat_ce | 4.9 |
++| E4_bal_ce | 9.0 |
++| E4_bal_wce | 9.8 |
++
++Figure: `paper_assets/fig_val_test_gap.png`. Validation numbers are therefore optimistic by
++construction. Only test, CV and external numbers may be reported as performance.
+ 
+ ## What can now be claimed (input to P4.4)
+ 
+diff --git a/audit/P4.4/REVISED_CLAIMS.md b/audit/P4.4/REVISED_CLAIMS.md
+index 555587a..fc27161 100644
+--- a/audit/P4.4/REVISED_CLAIMS.md
++++ b/audit/P4.4/REVISED_CLAIMS.md
+@@ -65,7 +65,7 @@ The novelty claims ("no prior work …") are dropped.
+ | No arm comparison on BUSI test has a CI excluding 0 | table3 |
+ | Imbalance handling: no contrast significant. The balanced sampler with weighted CE has the highest malignant sensitivity (82.0 ± 5.6) at similar macro-F1. | table5 |
+ | External: macro-F1 47.0 ± 6.6, malignant sensitivity 21.1 ± 15.4 (E2_full) | table6 |
+-| Validation-to-test drop of 8–12 pp for every arm, so validation numbers are optimistic | audit/P2/REPORT.md |
++| Validation-to-test drop of 4.9–12.1 pp macro-F1 (E2_full 11.2), so validation numbers are optimistic | audit/P2/REPORT.md |
+ | FCM gate ≈ 0.50 (SD < 0.006); replacing membership maps by their mean changes 0/115 predictions in 10/10 models | audit/P2.2 |
+ | FP16 = FP32 on validation (0 discordant); MatMul-only INT8: 1 discordant of 115; full INT8: 43 % accuracy | audit/P3.3 |
+ | Server CPU end-to-end 38.9 ms (FP32, 1 thread); [PENDING P3.2] on <named phone> | table7 |
+diff --git a/mobilefcmvitv3/models/mobilefcmvitv3_net.py b/mobilefcmvitv3/models/mobilefcmvitv3_net.py
+index 3ea8944..379f089 100644
+--- a/mobilefcmvitv3/models/mobilefcmvitv3_net.py
++++ b/mobilefcmvitv3/models/mobilefcmvitv3_net.py
+@@ -106,6 +106,8 @@ class MobileFCMViTv3(nn.Module):
+         ffn_dropout: float = 0.0,
+         cfg: dict = None,
+         use_fcm: bool = True,
++        fcm_fix_init: bool = False,
++        fcm_const_membership: bool = False,
+     ):
+         super().__init__()
+         if isinstance(cfg, str):
+@@ -116,6 +118,12 @@ class MobileFCMViTv3(nn.Module):
+         # and fusion modules do not exist, and forward() feeds features straight
+         # to the classifier.
+         self.use_fcm = use_fcm
++        # Protocol v2 (opt-in; defaults reproduce v1 exactly):
++        #  fcm_fix_init: re-apply the zero init of fcm_fusion.proj AFTER _init_weights(),
++        #    which otherwise overwrites it with Kaiming (bug found in P2.2).
++        #  fcm_const_membership: control arm; the fusion receives a uniform 1/K map instead
++        #    of the soft cluster map (same parameters, no spatial information).
++        self.fcm_const_membership = fcm_const_membership
+ 
+         # ── Backbone (names match cvnets checkpoint) ──────────────────────────
+         self.conv_1 = ConvLayer(in_chans, 16, kernel_size=3, stride=2, padding=1)
+@@ -152,6 +160,9 @@ class MobileFCMViTv3(nn.Module):
+         )
+ 
+         self._init_weights()
++        if use_fcm and fcm_fix_init and hasattr(self.fcm_fusion, 'proj'):
++            nn.init.zeros_(self.fcm_fusion.proj.weight)
++            nn.init.zeros_(self.fcm_fusion.proj.bias)
+         set_bn_eps(self, self._bn_eps)
+ 
+     def _build_fcm(self, exp_ch, clust_ch, fcm_k, fcm_proj_dim, tau, fcm_m,
+@@ -248,6 +259,8 @@ class MobileFCMViTv3(nn.Module):
+ 
+         proj = self.fcm_proj(features)                     # (B, proj_dim, h, w)
+         membership, c_loss, e_loss = self.clustering(proj) # (B, K, h, w)
++        if self.fcm_const_membership:
++            membership = torch.full_like(membership, 1.0 / membership.shape[1])
+ 
+         if membership.shape[-2:] != features.shape[-2:]:
+             membership = F.interpolate(membership, size=features.shape[-2:],
+diff --git a/mobilefcmvitv3/scripts/train.py b/mobilefcmvitv3/scripts/train.py
+index 5bb7309..a5eedb1 100644
+--- a/mobilefcmvitv3/scripts/train.py
++++ b/mobilefcmvitv3/scripts/train.py
+@@ -163,6 +163,8 @@ def build_model(cfg):
+         ffn_dropout=cfg.get('ffn_dropout', 0.0),
+         cfg=cfg.get('backbone', None),          # None/'legacy' (default) | 'official'
+         use_fcm=cfg.get('use_fcm', True),       # False = matched no-FCM control
++        fcm_fix_init=cfg.get('fcm_fix_init', False),                  # protocol v2
++        fcm_const_membership=cfg.get('fcm_const_membership', False),  # protocol v2 control
+     )
+ 
+ 
+@@ -324,6 +326,13 @@ def main():
+     torch.cuda.manual_seed_all(seed)
+     np.random.seed(seed)
+     torch.backends.cudnn.benchmark = False
++    if cfg.get('deterministic', False):
++        # Protocol v2 (P4.3 finding): deterministic kernels. The Slurm script must export
++        # CUBLAS_WORKSPACE_CONFIG=:4096:8 before CUDA initialises. warn_only keeps ops
++        # without a deterministic implementation running (they are logged).
++        os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
++        torch.backends.cudnn.deterministic = True
++        torch.use_deterministic_algorithms(True, warn_only=True)
+     data_dir = args.data_dir or cfg.get('data_dir', 'datasets/BUSI_split')
+ 
+     # Dirs
+@@ -698,6 +707,7 @@ def main():
+             'best_key': list(best_key) if best_key is not None else None,
+             'best_epoch': best_epoch,
+             'epochs_no_improve': epochs_no_improve,
++            'cfg': cfg,   # lets predict.py score the final weights (protocol v2: --weights raw)
+         }, ckpt_dir / 'last.pth.tar')
+ 
+         if patience > 0 and epochs_no_improve >= patience:
+diff --git a/scripts/analyze_fcm.py b/scripts/analyze_fcm.py
+index 68314bf..cce2e9f 100644
+--- a/scripts/analyze_fcm.py
++++ b/scripts/analyze_fcm.py
+@@ -45,10 +45,13 @@ def macro_f1(y, p, k):
+     return float(np.mean(f))
+ 
+ 
++CKPT, WEIGHTS = 'model_best.pth.tar', None    # protocol v2: --ckpt last.pth.tar --weights raw
++
++
+ def load(run):
+-    ck = torch.load(os.path.join(run, 'checkpoints/model_best.pth.tar'), map_location='cpu', weights_only=False)
++    ck = torch.load(os.path.join(run, 'checkpoints', CKPT), map_location='cpu', weights_only=False)
+     cfg = ck['cfg']
+-    which = ck.get('selected_weights', 'raw')
++    which = WEIGHTS or ck.get('selected_weights', 'raw')
+     sd = ck['ema_state_dict'] if which == 'ema' else ck['state_dict']
+     m = build_model(cfg)
+     m.load_state_dict({k.replace('module.', ''): v for k, v in sd.items()}, strict=True)
+@@ -57,6 +60,8 @@ def load(run):
+ 
+ @torch.no_grad()
+ def analyse(run, data_dir, fig_dir, n_fig=6):
++    if data_dir == 'FOLD':     # protocol v2: each run is scored on its own fold's held-out images
++        data_dir = 'datasets/BUSI_split_v3_kfold/fold' + run.split('_fold')[1].split('_')[0]
+     model, cfg, which = load(run)
+     if not getattr(model, 'use_fcm', True):
+         return None
+@@ -162,8 +167,12 @@ def main():
+     ap.add_argument('--runs', nargs='+', required=True)
+     ap.add_argument('--data_dir', default='datasets/BUSI_split_v3')
+     ap.add_argument('--out', default='audit/P2.2')
++    ap.add_argument('--ckpt', default='model_best.pth.tar', help='v2: last.pth.tar')
++    ap.add_argument('--weights', default=None, choices=[None, 'raw', 'ema'], help='v2: raw')
+     a = ap.parse_args()
+-    assert 'test' not in Path(a.data_dir).parts
++    global CKPT, WEIGHTS
++    CKPT, WEIGHTS = a.ckpt, a.weights
++    assert 'test' not in Path(a.data_dir).parts   # 'FOLD' = per-run fold directory (v2)
+     fig_dir = os.path.join(a.out, 'figures')
+     os.makedirs(fig_dir, exist_ok=True)
+     torch.backends.cudnn.benchmark = False
+@@ -177,7 +186,7 @@ def main():
+             print(json.dumps({k: v for k, v in res.items() if not isinstance(v, (list, dict))}))
+     arms = {}
+     for res in per_run:
+-        arms.setdefault(res['run'].split('_seed')[0], []).append(res)
++        arms.setdefault(res['run'].split('_fold')[0].split('_seed')[0], []).append(res)
+     summary = {}
+     keys = ['center_cosine_offdiag_mean', 'membership_norm_entropy_mean', 'membership_max_mean',
+             'membership_within_image_spatial_std', 'gate_within_image_spatial_std', 'gate_across_image_std',
+diff --git a/scripts/make_paper_assets.py b/scripts/make_paper_assets.py
+index af2f526..7a4fefb 100644
+--- a/scripts/make_paper_assets.py
++++ b/scripts/make_paper_assets.py
+@@ -193,6 +193,73 @@ def main():
+     for src in glob.glob(str(ROOT / 'audit/P2.2/figures/membership_E2_full_seed22_splitV3.png')):
+         shutil.copy(src, OUT / 'fig_fcm_membership_E2_full_seed22.png')
+ 
++    # Figure: forest plot of the pre-specified test comparisons (macro-F1 and malignant sensitivity)
++    comps = []
++    for f in glob.glob(str(RES / 'test/comparisons/*.json')):
++        c = j(f)
++        a = Path(c['arm_a'][0]).parts[-3].split('_seed')[0]
++        b = Path(c['arm_b'][0]).parts[-3].split('_seed')[0]
++        comps.append((f'{a} − {b}', c['paired_difference_a_minus_b']))
++    comps.sort(key=lambda t: (not t[0].startswith('E2_full − E2_nofcm'), t[0]), reverse=True)
++    fig, ax = plt.subplots(1, 2, figsize=(9, 0.45 * len(comps) + 1.2), sharey=True)
++    for axi, (k, title) in zip(ax, (('macro_f1', 'Δ macro-F1 (pp)'), ('malignant_sensitivity', 'Δ malignant sensitivity (pp)'))):
++        for i, (lab, d) in enumerate(comps):
++            m, (lo, hi) = 100 * d[k]['mean'], [100 * v for v in d[k]['ci95_two_level_bootstrap']]
++            col = 'C3' if lab.startswith('E2_full − E2_nofcm') else 'C0'
++            axi.plot([lo, hi], [i, i], color=col, lw=2), axi.plot(m, i, 'o', color=col)
++        axi.axvline(0, color='k', lw=.8, ls='--'), axi.set_title(title, fontsize=9)
++    ax[0].set_yticks(range(len(comps)), [c[0] for c in comps], fontsize=8)
++    fig.suptitle('v3 test, paired by seed, two-level 95 % CI (red = pre-specified primary)', fontsize=9)
++    fig.tight_layout(), fig.savefig(OUT / 'fig_forest_test.png', dpi=200), plt.close(fig)
++
++    # Figure: validation (selection set) vs test, per arm and seed
++    arms = ['E2_full', 'E2_nofcm', 'E2_full_ent', 'E0_legacy', 'E1_mnv3', 'E4_nat_ce', 'E4_bal_ce', 'E4_bal_wce']
++    fig, ax = plt.subplots(figsize=(8, 3.4))
++    for i, arm in enumerate(arms):
++        v = [100 * j(RES / 'val/runs' / f'{rid(arm, s)}.json')['macro_f1'] for s in SEEDS]
++        t = [100 * j(RES / 'test/runs' / f'{rid(arm, s)}.json')['macro_f1'] for s in SEEDS]
++        for a_, b_ in zip(v, t):
++            ax.plot([i - .15, i + .15], [a_, b_], color='0.7', lw=.7)
++        ax.plot([i - .15] * 5, v, 'o', color='C0', ms=4, label='validation (used for selection)' if i == 0 else None)
++        ax.plot([i + .15] * 5, t, 'o', color='C3', ms=4, label='test (opened once)' if i == 0 else None)
++    ax.set_xticks(range(len(arms)), arms, rotation=30, fontsize=8), ax.set_ylabel('macro-F1 (%)')
++    ax.legend(fontsize=8), ax.set_title('Validation (selection set) vs test: mean drop 4.9–12.1 pp per arm', fontsize=9)
++    fig.tight_layout(), fig.savefig(OUT / 'fig_val_test_gap.png', dpi=200), plt.close(fig)
++
++    # Figure: external confusion matrix, E2_full pooled over seeds
++    cm = sum(np.array(j(RES / 'external/runs' / f'{rid("E2_full", s)}.json')['confusion_matrix_rows_true_cols_pred']) for s in SEEDS)
++    fig, ax = plt.subplots(figsize=(4.8, 3.9))
++    norm = cm / cm.sum(1, keepdims=True)
++    ax.imshow(norm, cmap='Reds', vmin=0, vmax=1)
++    for i in range(3):
++        for k in range(3):
++            ax.text(k, i, f'{cm[i, k]}\n({100 * norm[i, k]:.0f}%)', ha='center', va='center',
++                    color='white' if norm[i, k] > 0.5 else 'black', fontsize=9)
++    ax.set_xticks(range(3), CLASSES), ax.set_yticks(range(3), CLASSES), ax.set_xlabel('Predicted'), ax.set_ylabel('True')
++    ax.set_title('BUS-UCLM (external), MobileFCMViTv3, 5 seeds pooled\n(5 × 683 predictions; row-normalised)', fontsize=9)
++    fig.tight_layout(), fig.savefig(OUT / 'fig_confusion_external.png', dpi=200), plt.close(fig)
++
++    # Figure: FCM gate diagnostics (P2.2, v1; v2 added when available)
++    fb = j(ROOT / 'audit/P2.2/fcm_behaviour.json')['per_run']
++    sets = [('v1 E2_full / E2_full_ent', fb)]
++    v2f = ROOT / 'audit/P2.2_v2/fcm_behaviour.json'
++    if v2f.exists():
++        sets.append(('v2 V2_full (corrected init)', [r for r in j(v2f)['per_run'] if r['run'].startswith('V2_full')]))
++    fig, ax = plt.subplots(1, 2, figsize=(8, 3.2))
++    for x, (lab, rs) in enumerate(sets):
++        ax[0].plot([x] * len(rs), [r['gate_within_image_spatial_std'] for r in rs], 'o', alpha=.7)
++        ax[1].plot([x] * len(rs), [100 * r['pred_changed_by_constant_membership'] for r in rs], 'o', alpha=.7)
++    for a_, t_ in zip(ax, ('gate SD within image', '% predictions changed when\nU is replaced by its mean')):
++        a_.set_xticks(range(len(sets)), [s[0] for s in sets], fontsize=8), a_.set_title(t_, fontsize=9), a_.set_xlim(-.6, len(sets) - .4)
++    ax[0].axhline(0.02, color='k', ls='--', lw=.8), ax[1].axhline(1, color='k', ls='--', lw=.8)
++    fig.suptitle('Does the classifier use the FCM map? (dashed = v2 pre-registered thresholds)', fontsize=9)
++    fig.tight_layout(), fig.savefig(OUT / 'fig_fcm_gate_diagnostics.png', dpi=200), plt.close(fig)
++
++    # Data-audit figures (P0.5/P1.1), copied as-is
++    for src in ('audit/P0.5/figures/near_dup_cross_class_1.png', 'audit/P0.5/figures/near_dup_same_class_h4to6.png',
++                'audit/P1.1/figures/residual_cross_partition_pairs.png'):
++        shutil.copy(ROOT / src, OUT / ('fig_data_' + Path(src).name))
++
+     inputs = sorted(set(glob.glob(str(RES / '*/comparisons/*.json')) + glob.glob(str(RES / '*/runs/*.json'))))
+     (OUT / 'PROVENANCE.md').write_text(
+         '# Provenance\n\nGenerated by `scripts/make_paper_assets.py`. Inputs: `data/BUSI_split_v3.json`, '
